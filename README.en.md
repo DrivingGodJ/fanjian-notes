@@ -46,17 +46,24 @@ Designed with a minimalist editorial book aesthetic powered by locally cached **
 <table>
   <tr>
     <td width="33%" align="center" valign="top">
-      <img src="docs/screenshots/mobile-home.png" alt="Mobile home interface" width="100%" />
+      <img src="docs/screenshots/mobile-home.png" alt="Home" width="100%" />
       <br />
-      <sub><strong>Mobile Minimal Home</strong><br />Guides offline model installation first, then unlocks native camera capture and photo import</sub>
+      <sub><strong>Home</strong><br />Capture a page or choose a photo.</sub>
     </td>
-    <td width="67%" align="center" valign="top">
-      <img src="docs/screenshots/reader-replaced.png" alt="In-place Simplified Chinese replacement inside the Reader" width="100%" />
+    <td width="33%" align="center" valign="top">
+      <img src="docs/screenshots/mobile-dark.png" alt="Dark mode" width="100%" />
       <br />
-      <sub><strong>In-Place Adaptive Replacement (Real Local OCR)</strong><br />Focused 3-button Reader header (Show/Hide, Save, Export) + bottom toggles with seamless paper-matched Simplified glyphs</sub>
+      <sub><strong>Dark mode</strong><br />The interface follows the system theme.</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="docs/screenshots/reader-replaced.png" alt="Reader" width="100%" />
+      <br />
+      <sub><strong>Reader</strong><br />Tap the page to hide the tools.</sub>
     </td>
   </tr>
 </table>
+
+The screenshots use a typeset excerpt from *Yueyang Tower*. The reader shows a local OCR result with image enhancement turned off.
 
 ---
 
@@ -66,7 +73,7 @@ Designed with a minimalist editorial book aesthetic powered by locally cached **
   <tr>
     <td width="50%" valign="top">
       <h3>📐 Shoot Once — Auto 3D Dewarp &amp; Sharpen</h3>
-      Launches the phone's native system camera directly for crisp high-res photos, fixes JPEG EXIF and flat-lay orientation, flattens spine curvature via local <strong>UVDoc 3D dewarping</strong>, and enhances legibility with local illumination normalization + Unsharp Mask. Toggle off auto-correct or enhancement and tap <strong>Re-recognize</strong> anytime.
+      Launches the phone's native system camera directly for crisp high-res photos, fixes JPEG EXIF and flat-lay orientation, flattens spine curvature via local <strong>UVDoc 3D dewarping</strong>, and enhances legibility with local illumination normalization + Unsharp Mask. Open <strong>Adjust</strong> in the bottom toolbar to change automatic correction or image enhancement and run recognition again.
     </td>
     <td width="50%" valign="top">
       <h3>🖋️ Seamless In-Place Adaptive Ink Overlay</h3>
@@ -76,7 +83,7 @@ Designed with a minimalist editorial book aesthetic powered by locally cached **
   <tr>
     <td width="50%" valign="top">
       <h3>📖 Calm Reader &amp; Explicit Manual Save</h3>
-      A zero-clutter viewport with pinch zoom, panning, and full-resolution PNG / JPEG export. Nothing is saved automatically by default—only pages you explicitly tap <strong>Save</strong> on remain stored locally inside <em>Saved Pages</em> (保存的书页).
+      Use the bottom bar to compare the original text, save or export the full page as PNG or JPEG. Tap the page to hide the tools, double-tap to zoom or reset, pinch to zoom and drag to pan. Nothing is saved automatically by default—only pages you explicitly tap <strong>Save</strong> on remain stored locally inside <em>Saved Pages</em> (保存的书页).
     </td>
     <td width="50%" valign="top">
       <h3>🔒 100% Offline PWA with Mirror Failover</h3>
@@ -106,8 +113,8 @@ Designed with a minimalist editorial book aesthetic powered by locally cached **
 ### Use on Phone or Desktop Browser
 
 1. Open the **[Live PWA](https://drivinggodj.github.io/fanjian-notes/)** (on iOS Safari choose **Share → Add to Home Screen**; on Android Chrome choose **Install app**).
-2. Tap **Prepare Offline Models** (`~97 MB` total; includes built-in mirror failover and one-tap network diagnostics if your mobile network throttles direct hosts).
-3. Once ready, tap **Take Photo** or **Import from Album** to view instant in-place Simplified replacements, then optionally **Save** or **Export**.
+2. Choose **Install Offline Models** on first use or **Prepare Offline Models** if you skipped setup. The download is about 97 MB. Expand the network diagnostics section to change sources.
+3. Once ready, tap **Take Photo** or **Import from Album** to view instant in-place Simplified replacements, then tap **Save** or **Export** on the bottom bar.
 
 <details>
 <summary><strong>Local development, LAN HTTPS camera debugging &amp; test commands</strong></summary>

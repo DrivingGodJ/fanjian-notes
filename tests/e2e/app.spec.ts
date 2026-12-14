@@ -28,14 +28,14 @@ test('first-time onboarding prompt appears once, demo is removed, and home has n
  await expect(page.locator('.hero-visual')).toHaveCount(0);
  await expect(page.locator('.benefits')).toHaveCount(0);
  await page.evaluate(()=>document.fonts.load('400 16px "Source Han Serif"','繁简旁注'));
- await expect(page.locator('.mobile-header').getByRole('button',{name:'检查更新',exact:true})).toBeVisible();
- await expect(page.locator('.topbar-update')).toBeHidden();
- await page.locator('.mobile-header').getByRole('button',{name:'检查更新',exact:true}).click();
+ await expect(page.locator('.site-header').getByRole('button',{name:'检查更新',exact:true})).toBeVisible();
+ await expect(page.locator('nav[aria-label="主要导航"]')).toBeHidden();
+ await page.locator('.site-header').getByRole('button',{name:'检查更新',exact:true}).click();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.setViewportSize({width:1440,height:1040});
- await expect(page.locator('.sidebar')).toBeVisible();
- await expect(page.locator('.mobile-header')).toBeHidden();
- await expect(page.locator('.topbar').getByRole('button',{name:'检查更新',exact:true})).toBeVisible();
+ await expect(page.getByRole('navigation',{name:'主要导航'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'开始阅读'})).toBeVisible();
+ await expect(page.locator('.header-tools').getByRole('button',{name:/检查更新|强制刷新|检查中/})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  expect(errors).toEqual([]);
 });
@@ -45,10 +45,11 @@ test('entering 保存的书页 provides working 返回首页 on mobile and deskt
  await page.goto('./');
  await page.getByRole('button',{name:'查看全部',exact:true}).click();
  await expect(page.getByRole('heading',{name:'保存的书页',exact:true})).toBeVisible();
- await page.locator('.history-heading').getByRole('button',{name:'返回首页',exact:true}).click();
+ await page.locator('.site-header').getByRole('button',{name:'返回首页',exact:true}).click();
+ await page.setViewportSize({width:1200,height:800});
  await expect(page.locator('.hero-actions').getByRole('button',{name:'准备离线模型',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'查看全部',exact:true}).click();
- await page.locator('.mobile-header').getByRole('button',{name:'返回首页',exact:true}).click();
+ await page.locator('.history-heading').getByRole('button',{name:'返回首页',exact:true}).click();
  await expect(page.locator('.hero-actions').getByRole('button',{name:'准备离线模型',exact:true})).toBeVisible();
 });
 
@@ -93,7 +94,7 @@ test('auto-sharpen & correct OCR, in-place adaptive replacement, manual save onl
  await expect(page.locator('.processing [role="alert"]')).toHaveCount(0);
  await expect(page.getByTestId('reading-svg')).toBeVisible();
 
- // Only 3 header action buttons + 2 processing toggles + 重新识别; no legacy custom buttons
+ // Bottom actions and a separate adjustment sheet
  await expect(page.getByRole('button',{name:'隐藏简体',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'保存阅读记录',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'导出图片',exact:true})).toBeVisible();
@@ -132,6 +133,7 @@ test('auto-sharpen & correct OCR, in-place adaptive replacement, manual save onl
  await expect(page.getByTestId('reading-svg')).toBeVisible();
 
  // Unchecking 自动矫正 or 图片增强 enables 重新识别 and runs cleanly
+ await page.getByRole('button',{name:'调整识别'}).click();
  await expect(page.getByRole('button',{name:'重新识别',exact:true})).toBeDisabled();
  await page.getByLabel('图片增强',{exact:true}).uncheck();
  await expect(page.getByRole('button',{name:'重新识别',exact:true})).toBeEnabled();

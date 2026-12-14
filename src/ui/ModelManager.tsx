@@ -1,35 +1,47 @@
 import {useEffect,useRef,useState} from 'react';
-import {Activity,ArrowDownToLine,Check,ChevronDown,ChevronUp,HardDrive,LoaderCircle,ShieldCheck,Trash2,WifiOff,X} from 'lucide-react';
+import {Activity,ArrowDownToLine,Check,ChevronDown,ChevronUp,LoaderCircle,ShieldCheck,Trash2,WifiOff} from 'lucide-react';
 import {cacheStatus,clearModels,downloadModels,getSourceMode,runModelDiagnostics,setSourceMode,type CacheStatus,type DiagnosticReport,type SourceMode} from '../ocr/model-cache';
 import {cancelOcr} from '../ocr/adapter';
-import {getUnwarpModel,unwarpModelReady} from '../image-processing/unwarp-model';
+import {getUnwarpModel,unwarpModelReady,UNWARP_ASSET_BYTES} from '../image-processing/unwarp-model';
 
-export function ModelManager({onClose,onboarding=false,onDismiss}:{onClose:()=>void;onboarding?:boolean;onDismiss?:()=>void}){
- const [status,setStatus]=useState<CacheStatus>(),[unwarpReady,setUnwarpReady]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false),[label,setLabel]=useState(''),[persistent,setPersistent]=useState(false),[appReady,setAppReady]=useState(false);
+import {Sheet} from './Sheet';
+
+export function ModelManager({onClose,autoStart=false}:{onClose:()=>void;autoStart?:boolean}){
+ const [status,setStatus]=useState<CacheStatus>(),[unwarpReady,setUnwarpReady]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(autoStart),[label,setLabel]=useState(''),[persistent,setPersistent]=useState(false),[appReady,setAppReady]=useState(false);
  const [sourceMode,updateSourceMode]=useState<SourceMode>(()=>getSourceMode());
- const [showTroubleshoot,setShowTroubleshoot]=useState(!onboarding);
+ const [showTroubleshoot,setShowTroubleshoot]=useState(false);
  const [diag,setDiag]=useState<DiagnosticReport|null>(null),[diagnosing,setDiagnosing]=useState(false),[logs,setLogs]=useState<string[]>([]);
+ const [confirm,setConfirm]=useState<'clear'|'retry'>();
+ const [unwarpBytes,setUnwarpBytes]=useState(0);
  const abort=useRef<AbortController>(null);
  const refresh=()=>Promise.all([cacheStatus().then(setStatus),unwarpModelReady().then(setUnwarpReady)]).catch(e=>setError(e.message));
- useEffect(()=>{let disposed=false;refresh();navigator.storage?.persisted?.().then(setPersistent);if(!import.meta.env.DEV)navigator.serviceWorker?.ready.then(()=>{if(!disposed)setAppReady(true);});return()=>{disposed=true;abort.current?.abort();};},[]);
+ useEffect(()=>{let disposed=false;
+  // Defer until the active mount so a StrictMode remount cannot start two downloads.
+  if(autoStart)void Promise.resolve().then(()=>{if(!disposed)void download();});
+  else void refresh();
+  navigator.storage?.persisted?.().then(setPersistent);if(!import.meta.env.DEV)navigator.serviceWorker?.ready.then(()=>{if(!disposed)setAppReady(true);});return()=>{disposed=true;abort.current?.abort();};},[]);
 
  const appendLog=(entry:string)=>setLogs(prev=>[...prev.slice(-3),entry]);
 
  const download=async(overrideMode?:SourceMode)=>{
   const mode=overrideMode??sourceMode;
-  setError('');setLogs([]);setBusy(true);abort.current=new AbortController();
+  setError('');setLogs([]);setBusy(true);setUnwarpBytes(0);
+  setLabel('正在检查已下载的资源');
+  const controller=new AbortController();
+  abort.current=controller;
   try{
-   await downloadModels((s,l)=>{setStatus(s);setLabel(l);},abort.current.signal,{mode,onLog:appendLog});
-   if(!(await unwarpModelReady())){
-    await getUnwarpModel(abort.current.signal,setLabel);
-   }
    await refresh();
+   controller.signal.throwIfAborted();
+   await downloadModels((s,l)=>{setStatus(s);setLabel(l);},controller.signal,{mode,onLog:appendLog});
+   if(!(await unwarpModelReady())){
+    await getUnwarpModel(controller.signal,setLabel,setUnwarpBytes);
+   }
   }catch(e){
    if((e as Error).name!=='AbortError'){
     setError((e as Error).message);
     setShowTroubleshoot(true);
    }
-  }finally{setBusy(false);}
+  }finally{await refresh();setUnwarpBytes(0);setBusy(false);}
  };
 
  const diagnose=async()=>{
@@ -41,27 +53,76 @@ export function ModelManager({onClose,onboarding=false,onDismiss}:{onClose:()=>v
  const changeMode=(next:SourceMode)=>{updateSourceMode(next);setSourceMode(next);};
  const allReady=!!status?.ready&&unwarpReady;
 
- return <div className="modal-backdrop" onClick={onboarding&&!status?.ready?undefined:onClose}><section role="dialog" aria-modal="true" aria-label={onboarding?'首次使用模型安装引导':'离线模型管理'} className="modal models" onClick={e=>e.stopPropagation()}><header><div className="panel-icon"><HardDrive size={23}/></div><button className="icon-button" aria-label="关闭模型管理" onClick={onboarding&&!status?.ready?(onDismiss??onClose):onClose}><X size={20}/></button></header><p className="eyebrow">{onboarding?'首次准备':'离线资源'}</p><h2>{onboarding?'首次使用 · 安装离线识别模型':'把阅读能力，留在本机'}</h2><p className="muted">{onboarding?'照片全程在手机本地识别，不上传云端。首次使用需先下载离线 OCR 与 3D 书页矫正模型（约 97 MB），支持自动换源加速。':'首次需要联网下载。准备完成后，即使没有网络，也可以继续识别与 3D 矫正书页。'}</p>
- <div className="model-item"><span className="model-icon">文</span><div><strong>繁体中文 · PP-OCRv5 Mobile</strong><small>67.2 MB · 官方 PaddleOCR · WebAssembly · 本地 Worker</small></div>{status?.ready?<Check className="green" size={21}/>:<ArrowDownToLine size={21}/>}</div>
- <div className="model-item"><span className="model-icon">平</span><div><strong>UVDoc · 书页 3D 曲面与透视矫正</strong><small>30.2 MB · {unwarpReady?'已缓存，支持离线 3D 矫正':'待缓存，用于拉平弯曲与斜拍书页'}</small></div>{unwarpReady?<Check className="green" size={21}/>:<ArrowDownToLine size={21}/>}</div>
- <div className="model-progress"><div><span>{busy?label:allReady?'全部离线资源已缓存':status?.ready?'OCR 已缓存，待缓存 3D 矫正模型':'模型资源待缓存'}</span><strong>{status?`${(status.bytes/1048576).toFixed(1)} / ${(status.totalBytes/1048576).toFixed(1)} MB`:'检查中…'}</strong></div><progress max="1" value={status?status.bytes/status.totalBytes:0}/></div>
- {!onboarding&&<ul className="cache-checks"><li><span className={status?.ready?'green':''}>{status?.ready?<Check size={16}/>:<HardDrive size={16}/>}OCR 模型与运行时</span><b>{status?.cached??0} / {status?.total??'—'} 项</b></li><li><span className={unwarpReady?'green':''}>{unwarpReady?<Check size={16}/>:<HardDrive size={16}/>}3D 书页矫正模型</span><b>{unwarpReady?'已缓存':'未缓存'}</b></li><li><span>{appReady?<Check size={16}/>:<WifiOff size={16}/>}应用离线文件</span><b>{appReady?'已安装服务缓存':import.meta.env.DEV?'开发模式未缓存':'缓存准备中…'}</b></li><li><span><ShieldCheck size={16}/>本地持久存储</span><button onClick={async()=>{const granted=await navigator.storage?.persist?.();setPersistent(!!granted);}}>{persistent?'已获准':'申请保留'}</button></li></ul>}
+ const total=(status?.totalBytes??0)+UNWARP_ASSET_BYTES;
+ const received=(status?.bytes??0)+(unwarpReady?UNWARP_ASSET_BYTES:unwarpBytes);
+ const mb=(value:number)=>(value/1048576).toFixed(1);
+ const clear=async()=>{
+  setConfirm(undefined);setBusy(true);
+  try{
+   cancelOcr();await clearModels();setUnwarpReady(false);setStatus(undefined);
+   await refresh();
+   if(confirm==='retry')await download();
+  }catch{setError('清理失败，请稍后重试。');}
+  finally{setBusy(false);}
+ };
 
- <button type="button" className="troubleshoot-toggle" onClick={()=>setShowTroubleshoot(!showTroubleshoot)}>
-  <span>下载慢或失败？换源与网络诊断</span>
+ const actions=confirm?<div className="row-actions">
+   <button className="secondary" onClick={()=>setConfirm(undefined)}>取消</button>
+   <button className="primary danger" onClick={clear}>{confirm==='retry'?'清理并下载':'确认清理'}</button>
+ </div>:<div className="row-actions">
+   {busy?<button className="secondary" onClick={()=>abort.current?.abort()}>取消下载</button>:<>
+    {allReady&&<button className="secondary" onClick={()=>download()}>检查并补全缓存</button>}
+    <button className="primary" onClick={allReady?onClose:()=>download()}>
+      {allReady?<Check size={18}/>:<ArrowDownToLine size={18}/>}{allReady?'完成':'下载离线资源'}
+    </button>
+   </>}
+ </div>;
+
+ return <Sheet title={confirm?'清理模型缓存？':'离线模型管理'} onClose={confirm?()=>setConfirm(undefined):onClose}
+   closeLabel="关闭模型管理" busy={busy} footer={actions}>
+  {confirm?<p className="muted">已保存的书页不受影响。{confirm==='retry'?'将重新下载约 97 MB 的模型。':'下次识别前需要联网重新下载模型。'}</p>:<>
+   <p className="muted">首次下载约 97 MB。缓存模型和应用文件后，即使没有网络也能阅读。</p>
+   <div className="model-item">
+    <span className="model-icon">識</span>
+    <div><strong>繁体识别</strong><small>PP-OCRv5 Mobile · 67.2 MB</small></div>
+    {status?.ready?<Check aria-label="已缓存"/>:<ArrowDownToLine/>}
+   </div>
+   <div className="model-item">
+    <span className="model-icon">平</span>
+    <div><strong>书页展平与透视矫正</strong><small>UVDoc · 30.2 MB</small></div>
+    {unwarpReady?<Check aria-label="已缓存"/>:<ArrowDownToLine/>}
+   </div>
+   <div className="model-progress">
+    <div><span role="status">{busy?<><LoaderCircle size={15} className="spin"/>{status?.ready?'正在准备展平模型':'正在准备识别模型'}</>:allReady?'模型已就绪':'待下载'}</span>
+     <strong>{status?`${mb(received)} / ${mb(total)} MB`:'检查中…'}</strong></div>
+    <progress aria-label="离线模型总进度" max={total} value={allReady?total:Math.min(received,total-1)}/>
+    {busy&&<small>{label}</small>}
+   </div>
+   {error&&<p role="alert" className="error">{error}</p>}
+   <ul className="cache-checks">
+    <li><span>{appReady?<Check size={17}/>:<WifiOff size={17}/>}应用离线文件</span>{appReady?'已就绪':import.meta.env.DEV?'开发模式':'准备中…'}</li>
+    <li><span><ShieldCheck size={17}/>保留本地缓存</span><button disabled={persistent} onClick={async()=>{
+      try{const granted=await navigator.storage?.persist?.();setPersistent(!!granted);
+       if(!granted)setError('浏览器未允许长期保留，当前缓存仍可使用。');
+      }catch{setError('此浏览器无法申请长期保留。');}
+    }}>{persistent?'已获准':'申请保留'}</button></li>
+   </ul>
+   <p className="fine-print">系统可能因空间不足清理缓存，出行前请检查离线状态。</p>
+    <button type="button" className="troubleshoot-toggle" aria-expanded={showTroubleshoot} onClick={()=>setShowTroubleshoot(!showTroubleshoot)}>
+  <span>下载线路与网络诊断</span>
   {showTroubleshoot?<ChevronUp size={15}/>:<ChevronDown size={15}/>}
  </button>
  {showTroubleshoot&&<div className="troubleshoot-box">
   <label className="source-label">下载线路
    <select aria-label="模型下载线路" className="source-select" disabled={busy} value={sourceMode} onChange={e=>changeMode(e.target.value as SourceMode)}>
-    <option value="auto">自动换源（本站优先，失败自动切镜像）</option>
-    <option value="mirror-first">优先加速镜像（推荐国内手机网络）</option>
+    <option value="auto">自动换源（本站优先）</option>
+    <option value="mirror-first">优先加速镜像</option>
     <option value="origin-only">仅使用本站直连</option>
    </select>
   </label>
   <div className="troubleshoot-actions">
    <button type="button" className="secondary small" disabled={diagnosing||busy} onClick={diagnose}><Activity size={14}/>{diagnosing?'诊断中…':'一键网络诊断'}</button>
-   <button type="button" className="secondary small" disabled={busy} onClick={async()=>{cancelOcr();await clearModels();await refresh();await download();}}>清理缓存并重试</button>
+   <button type="button" className="secondary small" disabled={busy} onClick={()=>setConfirm('retry')}>清理缓存并重试</button>
   </div>
   {diag&&<div className="diag-report">
    <p className="diag-summary">{diag.summary}</p>
@@ -74,12 +135,12 @@ export function ModelManager({onClose,onboarding=false,onDismiss}:{onClose:()=>v
   {logs.length>0&&<div className="download-logs" aria-live="polite">{logs.map((line,i)=><div key={i}>{line}</div>)}</div>}
  </div>}
 
- {error&&<p role="alert" className="error">{error}</p>}
- <div className="model-actions">
-  {busy?<button className="secondary" onClick={()=>abort.current?.abort()}>取消下载</button>:onboarding?
-   (allReady?<button className="primary" onClick={onClose}><Check size={18}/>安装完成，开始使用</button>:<><button className="secondary" onClick={onDismiss??onClose}>稍后再说</button><button className="primary" onClick={()=>download()}><ArrowDownToLine size={18}/>立即安装离线模型</button></>)
-   :<button className="primary" onClick={()=>download()}>{allReady?<Check size={18}/>:<ArrowDownToLine size={18}/>} {allReady?'检查并补全缓存':'下载离线资源'}</button>}
-  {!onboarding&&<button className="icon-button" aria-label="清理模型缓存" disabled={busy} onClick={async()=>{cancelOcr();await clearModels();await refresh();}}><Trash2 size={18}/></button>}
- </div>
- <p className="fine-print">浏览器可能因空间不足清理缓存；请在出发前检查状态。离线识别还需要完整缓存应用文件。{busy&&<LoaderCircle className="spin inline" size={12}/>}</p><p className="fine-print">安装到手机：iPhone Safari 分享 → 添加到主屏幕；Android 浏览器菜单 → 安装应用。</p></section></div>;
+
+   <details>
+     <summary>添加到手机主屏幕</summary>
+     <p className="muted">iPhone 在 Safari 中轻点「分享」后选择「添加到主屏幕」。Android 可在浏览器菜单中选择「安装应用」。</p>
+   </details>
+   {(status?.cached||unwarpReady)?<button className="clear-models" disabled={busy} onClick={()=>setConfirm('clear')}><Trash2 size={16}/>清理模型缓存</button>:null}
+  </>}
+ </Sheet>;
 }

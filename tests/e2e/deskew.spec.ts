@@ -16,6 +16,7 @@ test('auto-correction straightens tilted vertical page and re-recognize toggles 
  await expect(page.getByTestId('annotation').first()).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 
+ await page.getByRole('button',{name:'调整识别'}).click();
  await expect(page.getByLabel('自动矫正',{exact:true})).toBeChecked();
  await expect(page.getByLabel('图片增强',{exact:true})).toBeChecked();
  await page.getByLabel('自动矫正',{exact:true}).uncheck();

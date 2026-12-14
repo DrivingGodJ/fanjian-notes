@@ -46,17 +46,24 @@
 <table>
   <tr>
     <td width="33%" align="center" valign="top">
-      <img src="docs/screenshots/mobile-home.png" alt="手机端首页" width="100%" />
+      <img src="docs/screenshots/mobile-home.png" alt="手机首页" width="100%" />
       <br />
-      <sub><strong>手机端极简首页</strong><br />离线模型未就绪时仅引导下载，就绪后直连系统原生相机与相册</sub>
+      <sub><strong>手机首页</strong><br />直接拍摄或从相册导入</sub>
     </td>
-    <td width="67%" align="center" valign="top">
-      <img src="docs/screenshots/reader-replaced.png" alt="原位简体覆盖阅读器实拍效果" width="100%" />
+    <td width="33%" align="center" valign="top">
+      <img src="docs/screenshots/mobile-dark.png" alt="深色模式" width="100%" />
       <br />
-      <sub><strong>原位同色替换实效（本地实时 OCR）</strong><br />仅保留「隐藏 / 显示」「保存」「导出」与底部重新识别开关，繁体原字原位覆盖同色简体</sub>
+      <sub><strong>深色模式</strong><br />跟随手机系统设置</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="docs/screenshots/reader-replaced.png" alt="阅读页面" width="100%" />
+      <br />
+      <sub><strong>阅读页面</strong><br />轻点书页即可收起工具栏</sub>
     </td>
   </tr>
 </table>
+
+截图使用自行排版的《岳阳楼记》节选。阅读页展示关闭「图片增强」后在本机识别的效果。
 
 ---
 
@@ -66,7 +73,7 @@
   <tr>
     <td width="50%" valign="top">
       <h3>📐 拍完直出，3D 展平与清晰增强</h3>
-      移动端直接调起系统原生相机获取全分辨率样张，自动校验 JPEG EXIF 旋转与俯拍文字朝向，经 <strong>UVDoc 3D 曲面拉平</strong>与局部阴影均衡、USM 锐化后直接出图。如想对比原图，可按需取消勾选“自动矫正”或“图片增强”并点击“重新识别”。
+      移动端直接调起系统原生相机获取全分辨率样张，自动校验 JPEG EXIF 旋转与俯拍文字朝向，经 <strong>UVDoc 3D 曲面拉平</strong>与局部阴影均衡、USM 锐化后直接出图。在阅读页轻点「调整」，更改「自动矫正」或「图片增强」后可重新识别。
     </td>
     <td width="50%" valign="top">
       <h3>🖋️ 原位同色替换，视觉不打断</h3>
@@ -76,7 +83,7 @@
   <tr>
     <td width="50%" valign="top">
       <h3>📖 专注阅读与按需手存</h3>
-      阅读器精简为“隐藏 / 显示”“保存”“导出”三项核心操作，支持双指缩放、拖移与无损 PNG / JPEG 全尺寸导出。应用<strong>不会默认自动留存历史</strong>——只有你主动点击“<strong>保存</strong>”的书页，才会出现在“保存的书页”书架中。
+      底部轻点「看原文」对照繁体，轻点书页收起工具栏。双击放大或复位，双指缩放，单指拖动。可导出整页 PNG 或 JPEG。只有轻点「<strong>保存</strong>」的书页才会留在本机书架。
     </td>
     <td width="50%" valign="top">
       <h3>🔒 100% 离线 PWA 与智能换源</h3>
@@ -106,8 +113,8 @@
 ### 手机 / 浏览器直接使用
 
 1. 打开 **[在线应用](https://drivinggodj.github.io/fanjian-notes/)**（建议在 Safari 点击 **分享 → 添加到主屏幕**，或 Chrome 菜单选择 **安装应用**）。
-2. 首页点击 **准备离线模型**（约 `97 MB`，内置加速镜像自动容错；下载慢时可在弹窗内展开“换源与网络诊断”）。
-3. 准备就绪后，点击 **拍照识别** 或 **从相册导入**，稍候即可在原图上直接阅读简体替换效果，满意再点右上角 **保存** 或 **导出**。
+2. 首次轻点 **立即安装离线模型**。若已跳过引导，轻点 **准备离线模型**。下载约 `97 MB`，遇到问题可展开「下载线路与网络诊断」。
+3. 准备就绪后，点击 **拍照识别** 或 **从相册导入**，稍候即可在原图上直接阅读简体替换效果，满意再轻点底部的 **保存** 或 **导出**。
 
 <details>
 <summary><strong>本地开发、HTTPS 手机联调与构建测试命令</strong>（点击展开）</summary>

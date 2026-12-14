@@ -20,6 +20,7 @@ for(const [vertical,text] of [[false,'這是一個美麗的世界'],[true,'這�
  await expect(page.getByTestId('reading-svg')).toBeVisible({timeout:150000});
 
  // Re-recognize without auto-deskew so coordinates align 1:1 with the raw tilted fixture for sub-10px measurement
+ await page.getByRole('button',{name:'调整识别'}).click();
  await page.getByLabel('自动矫正',{exact:true}).uncheck();
  await page.getByLabel('图片增强',{exact:true}).uncheck();
  await page.getByRole('button',{name:'重新识别',exact:true}).click();

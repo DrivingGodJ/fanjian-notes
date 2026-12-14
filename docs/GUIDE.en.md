@@ -2,7 +2,7 @@
 
 # Fanjian Notes: user and developer guide
 
-The mobile-first PWA overlays small Simplified Chinese hints on an original photo. The photo and SVG share a natural-pixel coordinate system and a single zoom / pan transform. Only characters that differ receive hints by default.
+On your phone, take or choose a photo to see Simplified Chinese at the corresponding positions. The photo and text layer share image coordinates and one zoom and pan transform.
 
 ## Local setup
 
@@ -20,23 +20,18 @@ Both npm overrides and pnpm-workspace.yaml pin ONNX Runtime to match the SDK's b
 
 ## Reading workflow
 
-- Use the rear camera or import a photo. If camera access fails, the system camera / photo file chooser remains available. Browser image decoding applies supported EXIF orientation.
-- Use the perspective/curvature button to run UVDoc locally, inspect the preview, and undo before OCR if needed. Its optional 30.2 MiB model can be cached in advance. Rectification input is limited to 1800 pixels / 2.2 million pixels; improvement is not guaranteed for every page.
-- A separate tilt control detects horizontal / vertical text and corrects whole-page rotation within ±12°. Preview the result, adjust the angle manually, rotate in 90-degree steps or crop a rectangle. Preview and output use the same transform. Inputs are limited to 30 MB. The working photo is resized to at most 2400 pixels on its longest side and 5 million total pixels; OCR input is limited to 1600 pixels and 2.2 million pixels. This preserves the photograph rather than replacing it with text, but does resize and re-encode it for memory safety.
-- Official PaddleOCR.js 0.4.2 runs PP-OCRv5 Mobile detection and recognition in its dedicated Worker using single-threaded WASM. Tasks can be cancelled or retried and time out if processing takes too long. Workers are released between line recognition, character verification and rectification to limit memory, so another recognition may initialize again.
-- OpenCC converts complete lines with `twp → cn`, including Taiwan vocabulary such as `軟體 → 软件`. Unicode character sequences are aligned afterwards. Multiple optimal alignments and non-bijective edits become phrase hints, held for manual review by default.
-- The SDK still returns lines only. A separate positioning Worker reads CTC timing from the same official recognition model, refines glyph boundaries using whole-line pixels, and conservatively matches them to source text. Missing or ambiguous repeated characters are held for review. Horizontal hints appear above the source; vertical hints appear to its right.
-- Selecting a hint shows its source box and connector. A tap-to-position control sets the original glyph center directly in natural pixels. These inspection aids are excluded from exports.
-- Hints shrink or move slightly beside their own character; they never migrate into a neighboring column. Crowded hints are suppressed. Uncertain positions and phrase hints remain available in the annotation list for manual confirmation and adjustment.
-- Pinch to zoom, drag with one finger, use a wheel or fit the photo to the viewport. Photo and SVG annotations share the same transform.
-- Tap a hint to inspect source text, conversion and OCR / positioning confidence. Correct a whole recognized line, change its direction, adjust annotation offsets, hide / delete individual hints or restore them from the annotation list. Changing line text regenerates that line's annotations.
-- Adjust size, color, opacity and a light background. Canvas PNG / JPEG export uses the same layout as SVG, includes the complete processed photo and currently visible hints, and is independent of viewport zoom.
-- IndexedDB stores photos, recognized lines, annotations, corrections, style and view state. Recognition saves automatically; use Save during reading. Returning home also saves. Older readings are automatically realigned, preserving manual positions, hidden / deleted hints, style and view; the reader also provides a realign button. Correcting text re-analyzes the affected line from the photo.
+1. Install the offline models on first use, or skip setup and select **Prepare Offline Models** later. The two models and runtime total about 97 MiB. Cancelling keeps completed resources. Network diagnostics and source selection are in the model manager.
+2. Capture a page with the system camera or import it from your album. If the camera is unavailable, choose a photo instead. Orientation, page flattening, enhancement and recognition run automatically. The processing screen shows a preview, progress and a cancel button.
+3. Use **看原文** to see the Traditional text on the processed photo and **看简体** to restore the Simplified layer. Tap the page to hide or show tools, double-tap to zoom or reset, pinch to zoom and drag to pan. The frame icon in the top right fits the full page.
+4. Open **调整** to change automatic correction or enhancement and run recognition again from the imported image. Cancel to return to your previous view. Save the new result separately if you want to keep it.
+5. **保存** writes the page, recognition results and view to IndexedDB. Returning to the previous screen does not save changes. Opening an older record may upgrade its alignment data. The home screen lists the four most recently saved pages. Choose **查看全部** to open the full list or confirm a deletion. Deleting a record leaves your album untouched.
+6. **导出** indicates whether Simplified text will be included. PNG and JPEG export use the complete processed photo regardless of zoom or pan.
+
+The app accepts images up to 30 MB, resizes and re-encodes them with a 2600 px long-edge and 6 MP limit, and caps UVDoc at 1800 px / 2.4 MP and OCR at 2000 px / 3.2 MP. PaddleOCR.js recognizes lines in a local worker. OpenCC converts whole lines, then recognition timing and pixel gaps refine character positions. Workers are released between inference stages to limit memory use.
+
 - The interface and SVG / Canvas hints use Adobe's unmodified official Source Han Serif Chinese regional variable font. The approximately 9.9 MiB font is hosted with the app and precached for offline use. Copyright and the SIL OFL 1.1 license are in `public/fonts/OFL.txt`.
 - `prefers-color-scheme` follows live system light/dark changes, including the browser theme-color metadata. Theme changes affect the interface without inverting photos or changing chosen annotation colors.
 - The iOS icon combines a jade book with outlined Source Han Serif 「書 / 书」 hints. Opaque 180, 167 and 152px PNGs are supplied alongside PWA 192/512px icons, a 1024px master and SVG artwork. The OS applies the outer rounded mask; supplied files are full squares.
-
-The home-page sample is generated with Canvas and preset text / coordinates. It is explicitly marked as a demonstration, not as an OCR result.
 
 ## HTTPS, installation and offline use
 
@@ -62,9 +57,9 @@ If `.cert/dev.pem` and `.cert/dev-key.pem` are absent, HTTPS mode generates a te
 
 For installation and offline testing, run `pnpm build` followed by `pnpm run preview:https`, then open `https://COMPUTER-IP:4173`. Keep the same base-path environment variable if testing a project deployment.
 
-1. While online, download OCR resources (approximately 67.2 MiB) and wait for application file caching to complete. Offline rectification additionally needs the optional UVDoc model (approximately 30.2 MiB). Check and complete caches online after upgrading the app.
+1. While online, verify that both models and application files are ready. Check and complete the cache after upgrading.
 2. Perform a real recognition, close the page, disconnect and open the same address again. Import another photo and recognize it.
-3. Check hints, corrections, saving and export. Storage belongs to the exact protocol, host and port, so switching addresses does not migrate records.
+3. Check text comparison, re-recognition, saving and export. Storage belongs to the exact protocol, host and port, so switching addresses does not migrate records.
 4. On iPhone Safari, use Share → Add to Home Screen. On supported Android browsers, use the install / home-screen menu.
 
 All OCR, text conversion, coordinate computation, export and reading records remain local. There are no analytics SDKs. Static hosting may retain access logs for application/model requests. Browsers may evict caches under storage pressure; persistent-storage requests can be denied. Check readiness before relying on offline use.
@@ -77,10 +72,10 @@ src/image-processing/   decoding, resizing, rotation/crop, deskew and analysis W
 src/ocr/                official SDK adapter, normalization and cache management
 src/text-conversion/    whole-line OpenCC, sequence alignment and phrase fallback
 src/alignment/          CharacterAlignmentEngine, ink-gap segmentation and geometry/view transforms
-src/annotation/         collision layout and SVG layer
+src/annotation/         in-place text layout and SVG layer
 src/export/             Canvas composition
 src/storage/            IndexedDB records
-src/ui/                 preprocessing, reader, model manager and demonstration
+src/ui/                 processing, reader, library, model manager and sheets
 src/paths.ts            root/project deployment resource paths
 src/sw.ts               application precache and scoped OCR resource routing
 tests/unit/             conversion, alignment, geometry, normalization and paths
@@ -110,11 +105,10 @@ pnpm build
 pnpm run test:e2e
 ```
 
-Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to use an existing Chromium / Edge binary. The tests generate their own input images and run genuine local OCR, without injecting recognition results or reading personal photos. See the [test report (Chinese)](../TESTING.md) for completed runs and their limits.
+Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to use an existing Chromium / Edge binary. Use `PLAYWRIGHT_PORT` to select a local test port. Tests run genuine OCR on generated images and use prepared local records for touch interactions. See the [test report (Chinese)](../TESTING.md) for completed runs and their limits.
 
 - Positions are estimates from recognition timing, pixel segmentation and source matching, not true character detections. Scores are not calibrated probabilities. Latin text, numbers, whitespace, punctuation, irregular fonts and OCR omissions reduce reliability; unreliable hints are suppressed by default.
-- Tilt correction and neural page rectification are separate steps. Neither infers semantic upside-down orientation. UVDoc may distort occluded, reflective, double-page or cluttered inputs: inspect the preview and undo if needed. Dense lines and complex layouts can still lack space. Hints that do not fit are suppressed; reduce size or adjust them manually.
-- Vertical direction is inferred from line geometry. OCR may split columns or misread characters; line direction and recognized text are editable. A real-phone vertical-text sample evaluation is still pending.
+- Reflective, obscured, double-page or cluttered inputs can distort during rectification. OCR may misread or split vertical columns. Compare with the source and try again with correction or enhancement off. The reader has no character editor.
 - Automatic neural rectification is implemented; manual four-corner editing remains unavailable. There is no live video OCR. See [sources and accuracy boundaries (Chinese)](RECTIFICATION.md).
 - The current stable backend is single-threaded WASM. WebGPU is not enabled. Initial SDK/model setup remains substantial and needs real-phone memory and timing measurements.
 - A browser may decode an entire highly compressed image before downsizing, so a 30 MB file limit does not eliminate all extreme-image memory peaks.

@@ -10,7 +10,7 @@ export async function unwarpModelReady(){
  return (await c.match(asset.url))?.headers.get('x-asset-sha256')===asset.sha256;
 }
 
-export async function getUnwarpModel(signal?:AbortSignal,status:(s:string)=>void=()=>{}){
+export async function getUnwarpModel(signal?:AbortSignal,status:(s:string)=>void=()=>{},onBytes?:(loaded:number)=>void){
  if(!('caches' in globalThis))throw new Error('需要 HTTPS 或 localhost 才能缓存矫正模型。');
  signal?.throwIfAborted();
  const cache=await caches.open(MODEL_CACHE),cached=await cache.match(asset.url);
@@ -24,9 +24,11 @@ export async function getUnwarpModel(signal?:AbortSignal,status:(s:string)=>void
  for(let attempt=1;attempt<=2;attempt++){
   signal?.throwIfAborted();
   const attemptUrl=attempt===1?directUrl.href:(()=>{const u=new URL(directUrl.href);u.searchParams.set('attempt',String(attempt));return u.href;})();
+  onBytes?.(0);
   status(`下载 3D 书页矫正模型 (0.0/30.2 MB)${attempt>1?` · 第${attempt}次`:''}`);
   try{
    const buf=await fetchAssetBuffer(attemptUrl,signal,loaded=>{
+    onBytes?.(loaded);
     status(`下载 3D 书页矫正模型 (${(loaded/1048576).toFixed(1)}/30.2 MB)`);
    });
    signal?.throwIfAborted();
