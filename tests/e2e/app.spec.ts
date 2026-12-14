@@ -11,7 +11,7 @@ async function fixture(page:Page){
  return {name:'繁体识别验收.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')};
 }
 
-test('first-time onboarding prompt appears once, demo is removed, and home has no overflow',async({page})=>{
+test('first-time onboarding prompt appears once, demo is removed, and home has no overflow',{tag:'@webkit'},async({page})=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('./');
  await expect(page.getByRole('dialog',{name:'首次使用模型安装引导',exact:true})).toBeVisible();
@@ -40,7 +40,7 @@ test('first-time onboarding prompt appears once, demo is removed, and home has n
  expect(errors).toEqual([]);
 });
 
-test('entering 保存的书页 provides working 返回首页 on mobile and desktop',async({page})=>{
+test('entering 保存的书页 provides working 返回首页 on mobile and desktop',{tag:'@webkit'},async({page})=>{
  await page.addInitScript(()=>{localStorage.setItem('fanjian-onboarding-dismissed','1');});
  await page.goto('./');
  await page.getByRole('button',{name:'查看全部',exact:true}).click();
@@ -83,7 +83,7 @@ test('Source Han Serif loads locally and UI follows live system theme changes',a
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 
-test('auto-sharpen & correct OCR, in-place adaptive replacement, manual save only, re-recognize, export and offline cold reload',async({page,context},testInfo)=>{
+test('auto-sharpen & correct OCR, in-place adaptive replacement, manual save only, re-recognize, export and offline cold reload',{tag:'@webkit'},async({page,context},testInfo)=>{
  await page.addInitScript(()=>{localStorage.setItem('fanjian-onboarding-dismissed','1');});
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
  const requests:{method:string;url:string}[]=[];context.on('request',r=>requests.push({method:r.method(),url:r.url()}));

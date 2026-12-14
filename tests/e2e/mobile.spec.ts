@@ -15,10 +15,11 @@ async function openStoredPage(page:Page){
     ctx.fillStyle='#f6f7f2';ctx.fillRect(0,0,600,900);
     ctx.fillStyle='#000';ctx.font='48px serif';ctx.fillText('書',276,465);
     const image=await new Promise<Blob>(r=>canvas.toBlob(b=>r(b!)));
+    const stored={bytes:await image.arrayBuffer(),type:image.type};
     await new Promise<void>((resolve,reject)=>{
       const tx=db.transaction('readings','readwrite');
       tx.objectStore('readings').put({
-        id:'mobile',name:'竖排书页'.repeat(8)+'.png',image,width:600,height:900,
+        id:'mobile',name:'竖排书页'.repeat(8)+'.png',image:stored,width:600,height:900,
         createdAt:1,updatedAt:1,alignmentVersion:3,lines:[],
         annotations:[{id:'L1',lineId:'L',sourceIndex:0,original:'書',simplified:'书',visible:true,
           center:{x:300,y:450},charWidth:48,charHeight:48,angle:0,kind:'character'}],
@@ -37,7 +38,7 @@ const noOverflow=async(page:Page)=>{
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 };
 
-test('first install shows combined bytes, protects cached models and fits a short screen',async({page})=>{
+test('first install shows combined bytes, protects cached models and fits a short screen',{tag:'@webkit'},async({page})=>{
   await page.setViewportSize({width:320,height:568});
   await page.goto('./');
   await noOverflow(page);
@@ -104,7 +105,7 @@ test('touch focus, double tap, pinch, pan and rotation keep the same page and ov
   expect(await scale()).toBeLessThan(fit);
 });
 
-test('cancel re-recognition, return to the library and confirm a deletion',async({page})=>{
+test('cancel re-recognition, return to the library and confirm a deletion',{tag:'@webkit'},async({page})=>{
   await openStoredPage(page);
   await page.getByRole('button',{name:'隐藏简体'}).tap();
   await page.getByRole('button',{name:'导出图片'}).tap();

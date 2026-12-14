@@ -9,6 +9,17 @@
 - 验证取消重新识别保留原文模式，从书架进入阅读后能返回书架，删除需要确认，取消删除不丢失记录。
 - 独立的合成图像 OCR 测试覆盖横排、竖排和带标点竖排。没有使用个人照片。手机系统相机、Safari 内存和安装后的实机离线体验仍待验证。
 
+### WebKit 兼容性
+
+Windows 上使用 Playwright WebKit 的 iPhone 13 设备配置补测 5 项。覆盖首页引导、书架导航、小屏模型管理、取消与删除、本地识别和断网重开。该环境无法在 Worker 中使用 OffscreenCanvas，也拒绝将 Blob 写入 IndexedDB。应用使用 SDK 的本机主线程模式和二进制图片存储后，以上项目全部通过。主线程模式识别时可能短暂影响响应。
+
+```powershell
+pnpm exec playwright install webkit
+$env:PLAYWRIGHT_WEBKIT='1'
+pnpm run test:e2e
+Remove-Item Env:PLAYWRIGHT_WEBKIT
+```
+
 ## 历史版本记录
 
 以下结果对应当时的界面，当前操作见[手机阅读指南](docs/GUIDE.zh-CN.md)。
