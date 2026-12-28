@@ -73,7 +73,7 @@ The screenshots use a typeset excerpt from *Yueyang Tower*. The reader shows a l
   <tr>
     <td width="50%" valign="top">
       <h3>📐 Shoot Once — Auto 3D Dewarp &amp; Sharpen</h3>
-      Launches the phone's native system camera directly for crisp high-res photos, fixes JPEG EXIF and flat-lay orientation, flattens spine curvature via local <strong>UVDoc 3D dewarping</strong>, and enhances legibility with local illumination normalization + Unsharp Mask. Open <strong>Adjust</strong> in the bottom toolbar to change automatic correction or image enhancement and run recognition again.
+      Capture with the system camera. The app reads JPEG EXIF and estimates text orientation. It preserves the full frame on flat pages and applies local <strong>UVDoc 3D dewarping</strong> when needed. Use <strong>Adjust</strong> to rotate 90° in either direction and run recognition again from the original import.
     </td>
     <td width="50%" valign="top">
       <h3>🖋️ Seamless In-Place Adaptive Ink Overlay</h3>
@@ -83,11 +83,11 @@ The screenshots use a typeset excerpt from *Yueyang Tower*. The reader shows a l
   <tr>
     <td width="50%" valign="top">
       <h3>📖 Calm Reader &amp; Explicit Manual Save</h3>
-      Use the bottom bar to compare the original text, save or export the full page as PNG or JPEG. Tap the page to hide the tools, double-tap to zoom or reset, pinch to zoom and drag to pan. Nothing is saved automatically by default—only pages you explicitly tap <strong>Save</strong> on remain stored locally inside <em>Saved Pages</em> (保存的书页).
+      Tap <strong>拍下一张</strong> in the center of the toolbar to photograph the next page. Cancel to return to the same reading position. The toolbar also lets you compare the source, save or export a PNG or JPEG. Tap the page to hide the tools, double-tap to zoom or reset, pinch to zoom and drag to pan. Nothing is saved automatically by default—only pages you explicitly tap <strong>Save</strong> on remain stored locally inside <em>Saved Pages</em> (保存的书页).
     </td>
     <td width="50%" valign="top">
       <h3>🔒 100% Offline PWA with Mirror Failover</h3>
-      Powered by React 19, PaddleOCR.js (PP-OCRv5 Mobile), and ONNX Runtime WebAssembly inside isolated Web Workers. After caching ~97 MB of assets once, works completely offline—complete with streaming download progress, CDN mirror failover, network diagnostics, and top-bar manual updates.
+      Powered by React 19, PaddleOCR.js (PP-OCRv5 Mobile), and ONNX Runtime WebAssembly inside isolated Web Workers. After caching ~97 MB of assets once, works completely offline—complete with streaming download progress, CDN mirror failover, network diagnostics, and top-bar manual updates. If memory runs low, detection and recognition can run separately using the cached models.
     </td>
   </tr>
 </table>

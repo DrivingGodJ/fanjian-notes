@@ -1,5 +1,6 @@
 import type { Annotation } from '../types';
-import { resizedCanvas } from './images';
+import {readPixels} from './images';
+import {smallBudget} from '../ocr/memory';
 
 interface SamplePixel {
   r: number;
@@ -121,15 +122,8 @@ export async function sampleAnnotationsColors(
   annotations: Annotation[]
 ): Promise<Annotation[]> {
   if (!annotations.length) return annotations;
-  const canvas = await resizedCanvas(blob, 1800, 2800000);
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) {
-    canvas.width = 1;
-    return annotations;
-  }
-  const cw = canvas.width, ch = canvas.height;
-  const { data } = ctx.getImageData(0, 0, cw, ch);
-  canvas.width = 1;
+  const limited=smallBudget();
+  const {width:cw,height:ch,data}=await readPixels(blob,limited?1280:1800,limited?1200000:2800000);
   const sx = cw / Math.max(1, width), sy = ch / Math.max(1, height);
 
   return annotations.map(a => {

@@ -29,6 +29,6 @@ export function reconcileTraditionalCharacter(sourceChar:string,witnessChar:stri
  return sourceChar;
 }
 export function tarModel(bytes:Uint8Array):Uint8Array{
- const decoder=new TextDecoder();for(let p=0;p+512<=bytes.length;){const h=bytes.subarray(p,p+512),name=decoder.decode(h.subarray(0,100)).replace(/\0.*/,''),raw=decoder.decode(h.subarray(124,136)).replace(/\0.*/,'').trim();if(!name)break;const size=parseInt(raw,8);if(!Number.isFinite(size)||size<0||p+512+size>bytes.length)throw new Error('识别模型归档损坏');if(name.endsWith('/inference.onnx'))return bytes.slice(p+512,p+512+size);p+=512+Math.ceil(size/512)*512;}
+ const decoder=new TextDecoder();for(let p=0;p+512<=bytes.length;){const h=bytes.subarray(p,p+512),name=decoder.decode(h.subarray(0,100)).replace(/\0.*/,''),raw=decoder.decode(h.subarray(124,136)).replace(/\0.*/,'').trim();if(!name)break;const size=parseInt(raw,8);if(!Number.isFinite(size)||size<0||p+512+size>bytes.length)throw new Error('识别模型归档损坏');if(name.endsWith('/inference.onnx'))return bytes.subarray(p+512,p+512+size);p+=512+Math.ceil(size/512)*512;}
  throw new Error('未找到识别模型');
 }

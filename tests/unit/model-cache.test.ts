@@ -1,8 +1,20 @@
 import { createHash } from 'node:crypto';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { buildCandidateSources, type Asset } from '../../src/ocr/model-cache';
+import { fetchAssetBuffer, buildCandidateSources, type Asset } from '../../src/ocr/model-cache';
 
 describe('model cache candidate sources and auto-failover', () => {
+  it('streams into one exact-size model buffer and rejects short or oversized downloads',async()=>{
+    vi.stubGlobal('fetch',async()=>new Response(new ReadableStream<Uint8Array>({
+      start(controller){
+        controller.enqueue(Uint8Array.of(1,2));controller.enqueue(Uint8Array.of(3));controller.close();
+      }
+    })));
+    const read=(n:number)=>fetchAssetBuffer('https://example.test/test',undefined,()=>{},n);
+    expect(new Uint8Array(await read(3))).toEqual(Uint8Array.of(1,2,3));
+    await expect(read(4)).rejects.toThrow('尺寸不匹配');
+    await expect(read(2)).rejects.toThrow('尺寸不匹配');
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();

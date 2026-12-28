@@ -24,6 +24,9 @@ export default defineConfig(({ mode }) => {
       icons: [{src:`${base}icon-192.png`,sizes:'192x192',type:'image/png'}, {src:`${base}icon-512.png`,sizes:'512x512',type:'image/png',purpose:'any maskable'}]
     }
   })],
+  // Use the same WASM-only runtime for the SDK and all local model workers.
+  resolve: { alias:[{find:/^onnxruntime-web$/,replacement:'onnxruntime-web/wasm'}] },
+  worker: { format:'es' },
   optimizeDeps: { include: ['@paddleocr/paddleocr-js','onnxruntime-web/wasm'] },
   server: { port: 5173, strictPort: true,https },
   preview: { port: 4173, strictPort: true,https },

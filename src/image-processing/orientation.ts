@@ -1,7 +1,8 @@
 import type {PreparedImage} from '../types';
-import {resizedCanvas} from './images';
+import {releaseCanvas,resizedCanvas} from './images';
 import {appPath} from '../paths';
-import {downloadModels} from '../ocr/model-cache';
+import {runWorker} from '../ocr/run-worker';
+import type {DeskewResult} from './analysis';
 
 export interface TileRect { x: number; y: number; size: number }
 
@@ -16,8 +17,8 @@ export function extractOrientationTiles(
  srcH:number,
  maxTiles=16
 ):TileRect[]{
- if(w<24||h<24||gray.length!==w*h)return [];
- const integ=new Float64Array((w+1)*(h+1));
+ if(w<24||h<24||maxTiles<1||gray.length!==w*h)return [];
+ const integ=new Uint32Array((w+1)*(h+1));
  const cx0=Math.floor(w*.2),cx1=Math.ceil(w*.8),cy0=Math.floor(h*.2),cy1=Math.ceil(h*.8);
  let cSum=0,cCount=0;
  for(let y=0;y<h;y++){
@@ -60,26 +61,62 @@ export function extractOrientationTiles(
  }
 
  const tiles:TileRect[]=[];
- if(bands.length){
-  const thicks=bands.map(b=>b[1]-b[0]).sort((a,b)=>a-b);
-  const medThick=thicks[Math.floor(thicks.length/2)];
-  const tile=Math.max(12,Math.round(medThick*1.1));
-  for(const [b0,b1] of bands){
-   const midA=(b0+b1)/2;
-   for(let pos=startB+tile;pos<endB-tile;pos+=Math.round(tile*1.05)){
-    let count=0;
-    const tx0=Math.round((vertical?midA:pos)-tile/2);
-    const ty0=Math.round((vertical?pos:midA)-tile/2);
-    for(let yy=Math.max(0,ty0);yy<Math.min(h,ty0+tile);yy+=2)
-     for(let xx=Math.max(0,tx0);xx<Math.min(w,tx0+tile);xx+=2)count+=ink[yy*w+xx];
-    const ratio=count/Math.max(1,(tile/2)*(tile/2));
-    if(ratio>.1&&ratio<.65){
-     const size=tile/w*srcW;
-     const x=Math.max(0,Math.min(srcW-size,tx0/w*srcW));
-     const y=Math.max(0,Math.min(srcH-size,ty0/h*srcH));
-     tiles.push({x,y,size});
+ // Locate full glyphs inside each text band. A fixed pitch starting at the
+ // page margin can bisect every character in a long column.
+ for(const [b0,b1] of bands){
+  const thick=b1-b0,along=new Uint16Array(endB-startB);
+  for(let b=startB;b<endB;b++)for(let a=b0;a<b1;a++){
+   along[b-startB]+=ink[vertical?b*w+a:a*w+b];
+  }
+  for(let i=0;i<along.length;){
+   if(!along[i]){i++;continue;}
+   let last=i;
+   const gap=Math.max(1,Math.round(thick*.06));
+   for(let j=i+1;j<along.length&&j<=last+gap+1;j++){
+    if(along[j])last=j;
+   }
+   const span=last-i+1;
+   if(span>=thick*.60&&span<=thick*1.43){
+    const midA=(b0+b1)/2,midB=startB+(i+last+1)/2;
+    const size=Math.min(srcW,srcH,Math.max(thick,span)*1.12*srcW/w);
+    const x=Math.max(0,Math.min(srcW-size,(vertical?midA:midB)*srcW/w-size/2));
+    const y=Math.max(0,Math.min(srcH-size,(vertical?midB:midA)*srcH/h-size/2));
+    tiles.push({x,y,size});
+   }
+   i=last+1;
+  }
+ }
+
+ // On a curved page no straight band may span the crop. Collect isolated
+ // glyphs from connected ink, joining strokes across a single blank pixel.
+ // This also avoids handing a patch containing several rows to the recognizer.
+ if(tiles.length<3){
+  const seen=new Uint8Array(ink.length),queue=new Int32Array(ink.length);
+  const candidates:TileRect[]=[];
+  for(let p=0;p<ink.length;p++){
+   if(!ink[p]||seen[p])continue;
+   let count=1,l=w,t=h,right=0,bottom=0;
+   seen[p]=1;queue[0]=p;
+   for(let k=0;k<count;k++){
+    const index=queue[k],x=index%w,y=Math.floor(index/w);
+    if(x<l)l=x;if(y<t)t=y;if(x>right)right=x;if(y>bottom)bottom=y;
+    for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+     const next=index+dy*w+dx;
+     if(!ink[next]||seen[next]||dx*dx+dy*dy>5)continue;
+     seen[next]=1;queue[count++]=next;
     }
    }
+   const a=right-l+1,b=bottom-t+1,side=Math.max(a,b);
+   if(l<=x0||t<=y0||right>=x1-1||bottom>=y1-1||side<8||side>Math.min(w,h)*.18)continue;
+   if(Math.min(a,b)<side*.76||count<a*b*.17||count>a*b*.9)continue;
+   const size=side*1.13*srcW/w;
+   const x=(l+right+1)*.5*srcW/w-size/2,y=(t+bottom+1)*.5*srcH/h-size/2;
+   if(x>=0&&y>=0&&x+size<=srcW&&y+size<=srcH)candidates.push({x,y,size});
+  }
+  if(candidates.length>=3){
+   const sizes=candidates.map(t=>t.size).sort((a,b)=>a-b);
+   const median=sizes[Math.floor(sizes.length/2)];
+   tiles.push(...candidates.filter(t=>t.size>=median*.78&&t.size<=median*1.3));
   }
  }
 
@@ -102,8 +139,8 @@ export function extractOrientationTiles(
   }
  }
 
- const step=Math.max(1,Math.floor(tiles.length/maxTiles));
- return tiles.filter((_,i)=>i%step===0).slice(0,maxTiles);
+ if(tiles.length<=maxTiles)return tiles;
+ return Array.from({length:maxTiles},(_,i)=>tiles[Math.floor((i+.5)*tiles.length/maxTiles)]);
 }
 
 /**
@@ -131,81 +168,54 @@ export function scoreOrientation(raw:readonly [number,number,number,number]):{
  return {turns:bestIdx as 0|1|2|3,degrees:(bestIdx*90) as 0|90|180|270,confidence:Math.min(1,maxRaw/6)};
 }
 
-export async function detectImageOrientation(
- image:PreparedImage,
- signal?:AbortSignal
-):Promise<{turns:0|1|2|3;degrees:0|90|180|270}>{
- if(typeof Worker==='undefined')return {turns:0,degrees:0};
- signal?.throwIfAborted();
- const {cancelOcr}=await import('../ocr/adapter');
- cancelOcr();
-
- let archive:ArrayBuffer;
- let config:{charDict:string[]};
- try{
-  [archive,config]=await Promise.all([
-   fetch(appPath('ocr/rec.tar'),{signal}).then(r=>{if(!r.ok)throw Error('fetch');return r.arrayBuffer();}),
-   fetch(appPath('ocr/rec-params.json'),{signal}).then(r=>{if(!r.ok)throw Error('fetch');return r.json();})
-  ]);
- }catch{
-  signal?.throwIfAborted();
-  await downloadModels(()=>{},signal);
-  signal?.throwIfAborted();
-  [archive,config]=await Promise.all([
-   fetch(appPath('ocr/rec.tar'),{signal}).then(r=>{if(!r.ok)throw Error('无法读取方向检测模型');return r.arrayBuffer();}),
-   fetch(appPath('ocr/rec-params.json'),{signal}).then(r=>{if(!r.ok)throw Error('无法读取方向检测字典');return r.json();})
-  ]);
- }
- signal?.throwIfAborted();
-
- const workCanvas=await resizedCanvas(image.blob,1200,1500000);
- signal?.throwIfAborted();
-
- const sw=Math.min(600,workCanvas.width),sh=Math.max(1,Math.round(workCanvas.height*sw/workCanvas.width));
- const small=document.createElement('canvas');small.width=sw;small.height=sh;
- const sctx=small.getContext('2d',{willReadFrequently:true});
- if(!sctx){workCanvas.width=1;return {turns:0,degrees:0};}
- sctx.drawImage(workCanvas,0,0,sw,sh);
- const sd=sctx.getImageData(0,0,sw,sh).data;
- small.width=1;
- const gray=new Uint8Array(sw*sh);
- for(let i=0;i<gray.length;i++)gray[i]=Math.round(sd[i*4]*.299+sd[i*4+1]*.587+sd[i*4+2]*.114);
-
- const tiles=extractOrientationTiles(gray,sw,sh,workCanvas.width,workCanvas.height,16);
- if(tiles.length<3){workCanvas.width=1;return {turns:0,degrees:0};}
-
- const tileSize=40,pad=4,cell=tileSize+pad*2,stripH=48,stripW=tiles.length*cell;
+export async function detectImageOrientation(image:PreparedImage,skew:DeskewResult,signal:AbortSignal){
+ signal.throwIfAborted();
+ const work=await resizedCanvas(image.blob,1152,1050000);
+ const small=document.createElement('canvas'),strip=document.createElement('canvas');
  const strips:Uint8ClampedArray<ArrayBuffer>[]=[];
- const stripCanvas=document.createElement('canvas');stripCanvas.width=stripW;stripCanvas.height=stripH;
- const g=stripCanvas.getContext('2d',{willReadFrequently:true})!;
- for(const deg of [0,90,180,270]){
-  g.fillStyle='#f8f5ec';g.fillRect(0,0,stripW,stripH);
-  tiles.forEach((t,idx)=>{
-   g.save();
-   g.translate(idx*cell+cell/2,stripH/2);
-   g.rotate(deg*Math.PI/180);
-   g.drawImage(workCanvas,t.x,t.y,t.size,t.size,-tileSize/2,-tileSize/2,tileSize,tileSize);
-   g.restore();
-  });
-  strips.push(g.getImageData(0,0,stripW,stripH).data);
- }
- workCanvas.width=1;stripCanvas.width=1;
- signal?.throwIfAborted();
-
- const raw=await new Promise<[number,number,number,number]>((resolve,reject)=>{
-  const worker=new Worker(new URL('./orientation.worker.ts',import.meta.url),{type:'module'});
-  const cleanup=()=>{worker.terminate();signal?.removeEventListener('abort',abort);clearTimeout(timer);};
-  const abort=()=>{cleanup();reject(new DOMException('已取消','AbortError'));};
-  const timer=setTimeout(()=>{cleanup();reject(new Error('方向检测超时'));},30000);
-  signal?.addEventListener('abort',abort,{once:true});
-  worker.onerror=()=>{cleanup();reject(new Error('方向检测失败'));};
-  worker.onmessage=e=>{cleanup();e.data.error?reject(new Error(e.data.error)):resolve(e.data.result);};
-  worker.postMessage(
-   {strips,width:stripW,height:stripH,archive,charDict:config.charDict,wasmPath:new URL(appPath('ocr/'),location.origin).href},
-   [...strips.map(s=>s.buffer),archive]
-  );
- });
-
- const {turns,degrees}=scoreOrientation(raw);
- return {turns,degrees};
+ const height=48;
+ let width=0;
+ try{
+  signal.throwIfAborted();
+  // Set the same sampling pitch after any quarter turn. Deskew only this
+  // thumbnail and the sampled glyphs, never resample the whole photo here.
+  const scale=Math.min(1,800/Math.max(work.width,work.height));
+  const sw=small.width=Math.max(1,Math.round(work.width*scale));
+  const sh=small.height=Math.max(1,Math.round(work.height*scale));
+  const ctx=small.getContext('2d',{willReadFrequently:true})!;
+  const angle=skew.confidence>=.35?skew.angle*Math.PI/180:0;
+  ctx.translate(sw/2,sh/2);ctx.rotate(angle);
+  ctx.drawImage(work,-sw/2,-sh/2,sw,sh);
+  const sd=ctx.getImageData(0,0,sw,sh).data;
+  const gray=new Uint8Array(sw*sh);
+  for(let i=0;i<gray.length;i++)gray[i]=Math.round(sd[i*4]*.299+sd[i*4+1]*.587+sd[i*4+2]*.114);
+  const tiles=extractOrientationTiles(gray,sw,sh,work.width,work.height,16);
+  if(tiles.length<3)return {turns:0,degrees:0,confidence:0} as const;
+  width=strip.width=tiles.length*height;strip.height=height;
+  const g=strip.getContext('2d',{willReadFrequently:true})!;
+  for(let turn=0;turn<4;turn++){
+   g.fillStyle='#f8f5ec';g.fillRect(0,0,width,height);
+   tiles.forEach((t,idx)=>{
+    const left=idx*height+4;
+    g.save();
+    g.beginPath();g.rect(left,4,40,40);g.clip();
+    g.translate(left+20,24);g.rotate(turn*Math.PI/2);
+    g.scale(40/t.size,40/t.size);
+    g.translate(work.width/2-t.x-t.size/2,work.height/2-t.y-t.size/2);
+    g.rotate(angle);
+    g.drawImage(work,-work.width/2,-work.height/2);
+    g.restore();
+   });
+   strips.push(g.getImageData(0,0,width,height).data);
+  }
+ }finally{releaseCanvas(work);releaseCanvas(small);releaseCanvas(strip);}
+ signal.throwIfAborted();
+ const config=await fetch(appPath('ocr/rec-params.json'),{signal}).then(r=>r.json());
+ const archive=await fetch(appPath('ocr/rec.tar'),{signal}).then(r=>r.arrayBuffer());
+ const raw=await runWorker<[number,number,number,number]>(
+  ()=>new Worker(new URL('./orientation.worker.ts',import.meta.url),{type:'module'}),
+  {strips,width,height,archive,charDict:config.charDict,wasmPath:new URL(appPath('ocr/'),location.origin).href},
+  [...strips.map(s=>s.buffer),archive],signal,undefined,30000
+ );
+ return scoreOrientation(raw);
 }

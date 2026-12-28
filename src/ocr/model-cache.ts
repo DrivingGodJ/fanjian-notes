@@ -94,6 +94,7 @@ export async function fetchAssetBuffer(
  url:string,
  signal:AbortSignal|undefined,
  onBytes:(loaded:number)=>void,
+ expectedBytes:number,
  idleTimeoutMs=25000
 ):Promise<ArrayBuffer>{
  const inner=new AbortController();
@@ -114,25 +115,30 @@ export async function fetchAssetBuffer(
   if(!response.ok)throw new Error(`HTTP ${response.status}`);
   if(!response.body){
    const buf=await response.arrayBuffer();
+   if(buf.byteLength!==expectedBytes)throw new Error('模型文件尺寸不匹配');
    onBytes(buf.byteLength);
    return buf;
   }
   const reader=response.body.getReader();
-  const chunks:Uint8Array[]=[];
+  // A second contiguous copy of the entire model is costly on mobile Safari.
+  if(!Number.isSafeInteger(expectedBytes)||expectedBytes<=0||expectedBytes>64*1024*1024)throw new Error('无效模型尺寸');
+  const out=new Uint8Array(expectedBytes);
   let loaded=0,lastEmit=0;
   while(true){
    const {done,value}=await reader.read();
    if(done)break;
    resetTimer();
-   chunks.push(value);
+   if(loaded+value.byteLength>expectedBytes){
+    inner.abort();
+    throw new Error('模型文件尺寸不匹配');
+   }
+   out.set(value,loaded);
    loaded+=value.byteLength;
    const now=Date.now();
    if(now-lastEmit>=100){lastEmit=now;onBytes(loaded);}
   }
+  if(loaded!==expectedBytes)throw new Error('模型文件尺寸不匹配');
   onBytes(loaded);
-  const out=new Uint8Array(loaded);
-  let offset=0;
-  for(const c of chunks){out.set(c,offset);offset+=c.byteLength;}
   return out.buffer;
  }catch(e){
   if(timedOut&&!signal?.aborted)throw new Error('下载超时无响应');
@@ -187,7 +193,7 @@ export async function downloadModels(
        {...status,bytes:Math.min(status.totalBytes,status.bytes+loaded)},
        `下载 ${shortName} (${(loaded/1048576).toFixed(1)}/${mb} MB) · ${source.label}`
       );
-     });
+     },a.bytes);
      signal?.throwIfAborted();
      const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer))).map(x=>x.toString(16).padStart(2,'0')).join('');
      if(hash!==a.sha256||buffer.byteLength!==a.bytes)throw new Error('校验和不一致');

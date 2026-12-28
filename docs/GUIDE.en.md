@@ -21,13 +21,22 @@ Both npm overrides and pnpm-workspace.yaml pin ONNX Runtime to match the SDK's b
 ## Reading workflow
 
 1. Install the offline models on first use, or skip setup and select **Prepare Offline Models** later. The two models and runtime total about 97 MiB. Cancelling keeps completed resources. Network diagnostics and source selection are in the model manager.
-2. Capture a page with the system camera or import it from your album. If the camera is unavailable, choose a photo instead. Orientation, page flattening, enhancement and recognition run automatically. The processing screen shows a preview, progress and a cancel button.
+2. Capture a page with the system camera or import it from your album. If the camera is unavailable, choose a photo instead. The app corrects orientation, flattens the page when needed, enhances the image and recognizes text. The processing screen shows a preview, progress and a cancel button.
 3. Use **看原文** to see the Traditional text on the processed photo and **看简体** to restore the Simplified layer. Tap the page to hide or show tools, double-tap to zoom or reset, pinch to zoom and drag to pan. The frame icon in the top right fits the full page.
-4. Open **调整** to change automatic correction or enhancement and run recognition again from the imported image. Cancel to return to your previous view. Save the new result separately if you want to keep it.
+4. Open **调整** to rotate the preview by 90° in either direction. Tap **自动** to restore orientation detection. Automatic deskew and enhancement can be toggled independently of a manual direction. Tap **重新识别** to process the original import again. Cancel to return to your previous view. Save the new result separately if you want to keep it.
 5. **保存** writes the page, recognition results and view to IndexedDB. Returning to the previous screen does not save changes. Opening an older record may upgrade its alignment data. The home screen lists the four most recently saved pages. Choose **查看全部** to open the full list or confirm a deletion. Deleting a record leaves your album untouched.
-6. **导出** indicates whether Simplified text will be included. PNG and JPEG export use the complete processed photo regardless of zoom or pan.
+6. Use **拍下一张** in the center of the toolbar to photograph the next page. Save the current reading first if you want to keep it. Cancellation and failed imports preserve the current page and view. A successful capture and recognition opens the next page.
+7. **导出** indicates whether Simplified text will be included. PNG and JPEG export use the complete processed photo regardless of zoom or pan.
 
-The app accepts images up to 30 MB, resizes and re-encodes them with a 2600 px long-edge and 6 MP limit, and caps UVDoc at 1800 px / 2.4 MP and OCR at 2000 px / 3.2 MP. PaddleOCR.js recognizes lines in a local worker. OpenCC converts whole lines, then recognition timing and pixel gaps refine character positions. Workers are released between inference stages to limit memory use. If the worker lacks canvas support, recognition runs on the local main thread and may briefly affect responsiveness. If the browser rejects Blob writes, the app stores image bytes in the same database and continues to read existing pages.
+The app accepts images up to 30 MB. PaddleOCR.js recognizes lines in a local worker. OpenCC converts whole lines, then recognition timing and pixel gaps refine character positions. The shelf keeps small previews and loads individual records on demand. If IndexedDB rejects Blob writes, the app stores image bytes in the same database and continues to read existing pages.
+
+| Stage | iPhone and iPad limits | Other devices |
+| --- | --- | --- |
+| Working image | 2048 px long edge, 3 MP | 2600 px, 6 MP |
+| UVDoc | 1440 px, 1.5 MP | 1800 px, 2.4 MP |
+| OCR sampling | 1664 px, 1.85 MP | 2000 px, 3.2 MP |
+
+On a recoverable WASM allocation failure, the app terminates the affected worker and runs detection and recognition separately. If only final verification fails, the app keeps the transcript, estimates positions from ink projections and hides uncertain replacements. Reduced-memory mode skips UVDoc and enhancement and may miss small text. Save the reading and reload the app to reset this mode. Close other tabs or crop a dense page in half if memory remains tight. Keep the model cache.
 
 - The interface and SVG / Canvas hints use Adobe's unmodified official Source Han Serif Chinese regional variable font. The approximately 9.9 MiB font is hosted with the app and precached for offline use. Copyright and the SIL OFL 1.1 license are in `public/fonts/OFL.txt`.
 - `prefers-color-scheme` follows live system light/dark changes, including the browser theme-color metadata. Theme changes affect the interface without inverting photos or changing chosen annotation colors.
@@ -90,9 +99,9 @@ dist/                   production static deployment
 Implementation was checked against the installed SDK README, TypeScript declarations and actual runtime code, and OpenCC's README and types. No character-level detection API is assumed.
 
 - [Official PaddleOCR browser SDK](https://github.com/PaddlePaddle/PaddleOCR/tree/main/paddleocr-js/packages/core): version 0.4.2 explicitly maps `chinese_cht::PP-OCRv5` to the same official mobile pair as `ch`; it is not a separate Traditional-only model.
-- The adapter calls `PaddleOCR.create({worker:{createWorker},initialize:false,...})`, then `initialize()` and `predict(canvas, params)`. Prediction returns an array of results with line items `{text, poly, score}`.
+- The app calls `PaddleOCR.create({worker:false,...})` inside a dedicated worker, builds an RGBA input with `cv.matFromArray` and calls `predict(mat, params)`. Prediction returns an array of results with line items `{text, poly, score}`. The Mat, engine and worker are released after inference.
 - Local model URLs require explicit model names matching `model_name` in each archive's `inference.yml`.
-- The published official Worker embeds ONNX Runtime 1.24.3, so the matching `.mjs` / `.wasm` assets are pinned to that version. The official Worker is copied without changing its implementation or protocol.
+- The runtime and cached assets use ONNX Runtime Web 1.24.3 with single-threaded WASM. Reduced-memory mode runs the same detector and recognizer in separate, sequential workers.
 - [OpenCC.js](https://github.com/nk2028/opencc-js) provides the typed `Converter({from:'twp',to:'cn'})` configuration.
 
 ## Validation and current limits

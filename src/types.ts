@@ -27,6 +27,13 @@ export interface AnnotationStyle {
   size: number; color: string; opacity: number; background: boolean;
 }
 export interface ViewTransform { x: number; y: number; scale: number }
+export type QuarterTurns = 0|1|2|3;
+export interface PreprocessOptions {
+  correct:boolean;
+  enhance:boolean;
+  // Absolute clockwise turns relative to the EXIF-normalized import.
+  rotation?:QuarterTurns|'auto';
+}
 export interface Reading {
   id: string; name: string; createdAt: number; updatedAt: number;
   image: Blob; width: number; height: number; lines: OcrLine[];
@@ -36,7 +43,9 @@ export interface Reading {
   originalImage?: Blob;
   originalWidth?: number;
   originalHeight?: number;
-  preprocess?: { correct: boolean; enhance: boolean };
+  preprocess?: PreprocessOptions;
+  appliedTurns?:QuarterTurns;
+  reducedMemory?:boolean;
 }
 export interface PreparedImage { blob: Blob; width: number; height: number; name: string }
 export const DEFAULT_STYLE: AnnotationStyle = {size: .94, color: '#222420', opacity: 1, background: true};

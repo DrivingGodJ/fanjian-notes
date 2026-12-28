@@ -56,3 +56,28 @@ export function estimateDeskew(image:GrayImage):DeskewResult {
  if(confidence<.35||Math.abs(best.angle)>=19.95)return {angle:0,direction:best.direction,confidence:Math.min(.3,confidence)};
  return {angle:Math.abs(best.angle)<.25?0:Math.round(best.angle*10)/10,direction:best.direction,confidence};
 }
+
+
+/** Straight, parallel text in several strips needs no non-rigid resampling. */
+export function straightPage(image:GrayImage,skew:DeskewResult){
+ if(skew.confidence<.55||Math.abs(skew.angle)>10||Math.min(image.width,image.height)<180)return false;
+ const {width,height}=image;
+ let aligned=0,sameDirection=0;
+ for(let i=0;i<3;i++){
+  const vertical=skew.direction==='vertical';
+  const x0=vertical?0:Math.floor(width*i/3),y0=vertical?Math.floor(height*i/3):0;
+  const w=vertical?width:Math.floor(width/3),h=vertical?Math.floor(height/3):height;
+  const data=new Uint8Array(w*h);
+  for(let y=0;y<h;y++)data.set(image.data.subarray((y+y0)*width+x0,(y+y0)*width+x0+w),y*w);
+  const local=estimateDeskew({width:w,height:h,data});
+  const delta=Math.abs(local.angle-skew.angle);
+  // One slightly curved margin is common near a binding. Preserve the full
+  // frame when the other two strips agree with the dominant baseline.
+  if(local.confidence<.45||delta>3.5)return false;
+  // A short final strip can favor the perpendicular grid of a regular font.
+  // Its angle is still usable when it agrees with the other two strips.
+  if(local.direction===skew.direction)sameDirection++;
+  if(delta<=1.2)aligned++;
+ }
+ return aligned>=2&&sameDirection>=2;
+}

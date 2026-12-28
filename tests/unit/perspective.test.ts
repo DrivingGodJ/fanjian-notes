@@ -133,6 +133,13 @@ describe('4-corner perspective rectification', () => {
     expect(shadowBg - shadowInk).toBeGreaterThan(80);
   });
 
+  it('does not darken the clean white background between strokes',()=>{
+    const w=100,h=90,rgba=new Uint8ClampedArray(w*h*4).fill(255);
+    for(let y=20;y<75;y++)for(let x=20;x<36;x++)rgba.fill(35,(y*w+x)*4,(y*w+x)*4+3);
+    const enhanced=enhanceDocumentRgba(rgba,w,h);
+    for(let x=38;x<99;x++)expect(enhanced[(45*w+x)*4]).toBe(255);
+  });
+
   it('sharpens soft blurred text edges via luminance unsharp masking', () => {
     const w = 60, h = 60, rgba = new Uint8ClampedArray(w * h * 4);
     for (let y = 0; y < h; y++) {

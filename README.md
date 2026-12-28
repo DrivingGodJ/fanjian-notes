@@ -73,7 +73,7 @@
   <tr>
     <td width="50%" valign="top">
       <h3>📐 拍完直出，3D 展平与清晰增强</h3>
-      移动端直接调起系统原生相机获取全分辨率样张，自动校验 JPEG EXIF 旋转与俯拍文字朝向，经 <strong>UVDoc 3D 曲面拉平</strong>与局部阴影均衡、USM 锐化后直接出图。在阅读页轻点「调整」，更改「自动矫正」或「图片增强」后可重新识别。
+      手机直接调用系统相机，读取 EXIF 并判断文字朝向。平整页面保留完整画面，弯曲页面按需使用 <strong>UVDoc 3D 展平</strong>。方向有误时，轻点「调整」即可左右旋转 90°，从原始导入照片重新识别。
     </td>
     <td width="50%" valign="top">
       <h3>🖋️ 原位同色替换，视觉不打断</h3>
@@ -83,11 +83,11 @@
   <tr>
     <td width="50%" valign="top">
       <h3>📖 专注阅读与按需手存</h3>
-      底部轻点「看原文」对照繁体，轻点书页收起工具栏。双击放大或复位，双指缩放，单指拖动。可导出整页 PNG 或 JPEG。只有轻点「<strong>保存</strong>」的书页才会留在本机书架。
+      底部轻点「看原文」对照繁体，轻点书页收起工具栏。双击放大或复位，双指缩放，单指拖动。轻点底部正中的「<strong>拍下一张</strong>」直接拍下一页，取消可回到当前阅读位置。可导出整页 PNG 或 JPEG。只有轻点「<strong>保存</strong>」的书页才会留在本机书架。
     </td>
     <td width="50%" valign="top">
       <h3>🔒 100% 离线 PWA 与智能换源</h3>
-      基于 React 19、PaddleOCR.js（PP-OCRv5 Mobile）与 ONNX Runtime WebAssembly 在浏览器后台 Worker 独立推理。首次缓存应用与约 97 MB 离线模型后即可彻底断网使用，内置多镜像自动切换、断点字节进度与一键网络排障。
+      基于 React 19、PaddleOCR.js（PP-OCRv5 Mobile）与 ONNX Runtime WebAssembly 在浏览器后台 Worker 独立推理。内存不足时可分步检测和识别，复用已缓存的模型。首次缓存应用与约 97 MB 离线模型后即可彻底断网使用，内置多镜像自动切换、断点字节进度与一键网络排障。
     </td>
   </tr>
 </table>

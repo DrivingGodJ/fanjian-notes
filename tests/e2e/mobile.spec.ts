@@ -127,3 +127,57 @@ test('cancel re-recognition, return to the library and confirm a deletion',{tag:
   await page.reload();
   await expect(page.getByText('还没有保存的书页')).toBeVisible();
 });
+
+test('拍下一张 uses the rear camera input, keeps the current page on cancel and opens the next capture',{tag:'@webkit'},async({page})=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'userAgent',{value:'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)'});
+  });
+  await page.setViewportSize({width:320,height:568});
+  await openStoredPage(page);
+  const next=page.getByRole('button',{name:'拍下一张',exact:true});
+  await expect(next).toBeInViewport();
+  await noOverflow(page);
+  await page.getByRole('button',{name:'放大',exact:true}).tap();
+  const view=page.getByTestId('shared-transform'),previous=await view.getAttribute('transform');
+  const take=async()=>{
+    const chooser=page.waitForEvent('filechooser');
+    await next.tap();
+    const camera=await chooser;
+    expect(await camera.element().getAttribute('capture')).toBe('environment');
+    return camera;
+  };
+  await (await take()).setFiles([]);
+  await expect(view).toHaveAttribute('transform',previous!);
+  await (await take()).setFiles({name:'broken.jpg',mimeType:'image/jpeg',buffer:Buffer.from('invalid image')});
+  await expect(page.getByText(/无法读取这张照片/)).toBeVisible();
+  await expect(view).toHaveAttribute('transform',previous!);
+  const png=await page.evaluate(async()=>{
+    const c=document.createElement('canvas');c.width=920;c.height=580;
+    const g=c.getContext('2d')!,text='這是一個美麗的世界';
+    await document.fonts.load('400 62px "Source Han Serif"',text);
+    g.fillStyle='#fffaf0';g.fillRect(0,0,c.width,c.height);
+    g.fillStyle='#121710';g.font='62px "Source Han Serif",serif';
+    for(const y of [145,285,425])g.fillText(text,155,y);
+    return c.toDataURL('image/png').split(',')[1];
+  });
+  const photo={name:'next.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')};
+  await (await take()).setFiles(photo);
+  await page.getByRole('button',{name:'取消识别'}).tap();
+  await expect(view).toHaveAttribute('transform',previous!);
+  await (await take()).setFiles(photo);
+  await expect(page.getByRole('heading',{name:'next.png'})).toBeVisible({timeout:150000});
+  await expect(page.getByTestId('annotation').first()).toBeVisible();
+  await expect(next).toBeEnabled();
+  await page.getByRole('button',{name:'返回保存的书页'}).tap();
+  await expect(page.locator('.reading-thumbnail')).toHaveCount(1);
+  await expect(page.locator('.reading-thumbnail')).toContainText('竖排书页');
+});
+
+test('desktop next capture closes back to the same reading',async({page})=>{
+  await openStoredPage(page);
+  await page.getByRole('button',{name:'拍下一张'}).click();
+  await expect(page.getByRole('dialog',{name:'拍照'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'相册 / 系统拍照'})).toBeVisible();
+  await page.getByRole('button',{name:'关闭相机'}).click();
+  await expect(page.getByTestId('annotation')).toBeVisible();
+});

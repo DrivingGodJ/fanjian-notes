@@ -18,7 +18,7 @@ self.onmessage=async(event:MessageEvent<Request>)=>{
  try{
   const {strips,width,height,archive,charDict,wasmPath}=event.data;
   ort.env.wasm.wasmPaths=wasmPath;ort.env.wasm.numThreads=1;ort.env.wasm.proxy=false;
-  session=await ort.InferenceSession.create(tarModel(new Uint8Array(archive)),{executionProviders:['wasm']});
+  session=await ort.InferenceSession.create(tarModel(new Uint8Array(archive)),{executionProviders:['wasm'],enableMemPattern:false,enableCpuMemArena:false});
   const count=width*height;
   const scores:[number,number,number,number]=[0,0,0,0];
 
@@ -45,6 +45,7 @@ self.onmessage=async(event:MessageEvent<Request>)=>{
     prev=best;
    }
    scores[idx]=sum;
+   tensor.dispose();
   }
   self.postMessage({result:scores});
  }catch(e){

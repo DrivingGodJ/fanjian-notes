@@ -1,15 +1,48 @@
-import type {OcrLine} from '../types';import {resizedCanvas} from '../image-processing/images';import {appPath} from '../paths';import {cancelOcr} from '../ocr/adapter';import {downloadModels} from '../ocr/model-cache';
-export async function locateRecognizedCharacters(image:{blob:Blob;width:number;height:number},lines:OcrLine[],signal?:AbortSignal,status:(s:string)=>void=()=>{}):Promise<OcrLine[]>{
- if(!lines.length)return [];lines=lines.map(l=>({...l,text:l.text.normalize('NFC')}));signal?.throwIfAborted();cancelOcr();
- await downloadModels((_,s)=>status(s),signal);
- const [archive,config,canvas]=await Promise.all([fetch(appPath('ocr/rec.tar'),{signal}).then(r=>{if(!r.ok)throw Error('无法读取逐字识别模型');return r.arrayBuffer();}),fetch(appPath('ocr/rec-params.json'),{signal}).then(r=>{if(!r.ok)throw Error('无法读取逐字识别字典');return r.json();}),resizedCanvas(image.blob,2000,3200000)]);
- signal?.throwIfAborted();const pixels=canvas.getContext('2d',{willReadFrequently:true})!.getImageData(0,0,canvas.width,canvas.height),size={width:canvas.width,height:canvas.height};canvas.width=1;
- return new Promise((resolve,reject)=>{
-  const worker=new Worker(new URL('./recognition.worker.ts',import.meta.url),{type:'module'});
-  const cleanup=()=>{worker.terminate();signal?.removeEventListener('abort',abort);clearTimeout(timer);};
-  const abort=()=>{cleanup();reject(new DOMException('已取消','AbortError'));};const timer=setTimeout(()=>{cleanup();reject(new Error('逐字核对耗时过长，请裁剪文字区域后重试。'));},150000);
-  signal?.addEventListener('abort',abort,{once:true});worker.onerror=()=>{cleanup();reject(new Error('逐字核对未完成，请重试定位。'));};
-  worker.onmessage=e=>{if(e.data.status){status(e.data.status);return;}cleanup();e.data.error?reject(new Error(e.data.error)):resolve(e.data.result);};
-  worker.postMessage({rgba:pixels.data,...size,target:{width:image.width,height:image.height},lines,archive,config,wasmPath:new URL(appPath('ocr/'),location.origin).href},[pixels.data.buffer,archive]);
- });
+import type {OcrLine,PreparedImage} from '../types';
+import {readPixels} from '../image-processing/images';
+import {appPath} from '../paths';
+import {downloadModels} from '../ocr/model-cache';
+import {runWorker} from '../ocr/run-worker';
+import {smallBudget,underPressure} from '../ocr/memory';
+
+type Page=Pick<PreparedImage,'blob'|'width'|'height'>;
+const runtime=()=>new URL(appPath('ocr/'),location.origin).href;
+
+async function readAsset(name:string,signal?:AbortSignal){
+  const response=await fetch(appPath('ocr/'+name),{signal});
+  if(!response.ok)throw new Error('无法读取本地识别模型，请检查离线资源。');
+  return response;
+}
+
+// Emergency path: the detector finishes and is terminated before the recognizer
+// is even loaded. Obtain text and token positions together from the latter.
+export async function recognizeSequentially(image:Page,signal:AbortSignal,status:(s:string)=>void){
+  const target={width:image.width,height:image.height};
+  const {width,height,data:rgba}=await readPixels(image.blob,736,450000);
+  const archive=await (await readAsset('det.tar',signal)).arrayBuffer();
+  const boxes=await runWorker<OcrLine[]>(
+    ()=>new Worker(new URL('../ocr/compact.worker.ts',import.meta.url),{type:'module'}),
+    {rgba,width,height,target,archive,wasmPath:runtime()},[rgba.buffer,archive],signal
+  );
+  return locateRecognizedCharacters(image,boxes,signal,status,true);
+}
+
+export async function locateRecognizedCharacters(
+  image:Page,lines:OcrLine[],signal?:AbortSignal,status?:(s:string)=>void,readText=false
+):Promise<OcrLine[]>{
+  if(!lines.length)return [];
+  signal?.throwIfAborted();
+  if(!readText)await downloadModels((_,s)=>status?.(s),signal);
+  const limited=smallBudget();
+  const {width,height,data:rgba}=await readPixels(image.blob,
+    underPressure()?1408:limited?1664:2000,underPressure()?1400000:limited?1850000:3200000);
+  signal?.throwIfAborted();
+  const config=await (await readAsset('rec-params.json',signal)).json();
+  const archive=await (await readAsset('rec.tar',signal)).arrayBuffer();
+  const target={width:image.width,height:image.height};
+  return runWorker<OcrLine[]>(
+    ()=>new Worker(new URL('./recognition.worker.ts',import.meta.url),{type:'module'}),
+    {rgba,width,height,target,lines:lines.map(l=>({...l,text:l.text.normalize('NFC')})),
+     archive,config,wasmPath:runtime(),readText,limited},[rgba.buffer,archive],signal,status
+  );
 }

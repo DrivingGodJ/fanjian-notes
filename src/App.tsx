@@ -6,8 +6,9 @@ import {DEFAULT_STYLE} from './types';
 import {prepareImage} from './image-processing/images';
 import {ALIGNMENT_VERSION} from './alignment/CharacterAlignmentEngine';
 import {analyzeImageLines,autoPreprocessImage,improveReading,type PreprocessOptions} from './image-processing/analyze';
+import {isAppleMobile,isMemoryError,memoryAdvice,noteMemoryPressure,underPressure} from './ocr/memory';
 import {recognize} from './ocr/adapter';
-import {listReadings,saveReading,deleteReading} from './storage/readings';
+import {listReadings,loadReading,saveReading,deleteReading,type ShelfEntry} from './storage/readings';
 import {cacheStatus} from './ocr/model-cache';
 import {unwarpModelReady} from './image-processing/unwarp-model';
 import {Camera} from './camera/Camera';
@@ -18,7 +19,7 @@ import {Processing} from './ui/Processing';
 
 type Screen='home'|'processing'|'reader'|'history';
 const ONBOARDING_KEY='fanjian-onboarding-dismissed';
-const isMobileDevice=()=>/iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+const isMobileDevice=()=>isAppleMobile()||/Android/i.test(navigator.userAgent);
 
 function App(){
  const [screen,setScreen]=useState<Screen>('home'),[camera,setCamera]=useState(false),[models,setModels]=useState(false),[onboarding,setOnboarding]=useState(false);
@@ -30,7 +31,7 @@ function App(){
  const [saving,setSaving]=useState(false);
  const [reading,setReading]=useState<Reading>(),[saved,setSaved]=useState(false);
  const latestReading=useRef(reading);latestReading.current=reading;
- const [recent,setRecent]=useState<Reading[]>([]),[toast,setToast]=useState(''),[error,setError]=useState(''),[step,setStep]=useState(''),[progress,setProgress]=useState(0),[importing,setImporting]=useState(false),[modelReady,setModelReady]=useState(false),[offline,setOffline]=useState(!navigator.onLine),[update,setUpdate]=useState<(()=>void)>(),[checkingUpdate,setCheckingUpdate]=useState(false),[forceRefreshReady,setForceRefreshReady]=useState(false);
+ const [recent,setRecent]=useState<ShelfEntry[]>([]),[toast,setToast]=useState(''),[error,setError]=useState(''),[step,setStep]=useState(''),[progress,setProgress]=useState(0),[importing,setImporting]=useState(false),[modelReady,setModelReady]=useState(false),[offline,setOffline]=useState(!navigator.onLine),[update,setUpdate]=useState<(()=>void)>(),[checkingUpdate,setCheckingUpdate]=useState(false),[forceRefreshReady,setForceRefreshReady]=useState(false);
  const upload=useRef<HTMLInputElement>(null),capture=useRef<HTMLInputElement>(null),controller=useRef<AbortController>(null),taskId=useRef(0),swRegRef=useRef<ServiceWorkerRegistration|null>(null),forceTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
  const notify=(message:string)=>setToast(message);
  const refresh=()=>listReadings().then(setRecent).catch(()=>notify('此浏览器的本地记录不可用，仍可识别与导出。'));
@@ -116,9 +117,9 @@ function App(){
   const id=++taskId.current,abort=new AbortController();controller.current=abort;
   setPrepared(original);setPendingOptions(options);setToast('');setStep('正在准备照片…');setScreen('processing');setError('');setProgress(0);
   try{
-   const processed=await autoPreprocessImage(original,options,abort.signal,(s,p)=>{if(taskId.current===id){setStep(s);if(p!==undefined)setProgress(last=>Math.max(last,p));}});
+   const {processed,turns,enhanced}=await autoPreprocessImage(original,options,abort.signal,(s,p)=>{if(taskId.current===id){setStep(s);if(p!==undefined)setProgress(last=>Math.max(last,p));}});
    abort.signal.throwIfAborted();
-   const lines=await recognize(processed,abort.signal,(s,p)=>{if(taskId.current===id){setStep(s);if(p!==undefined)setProgress(last=>Math.max(last,.34+p*.44));}});
+   const {lines,sequential}=await recognize(processed,abort.signal,(s,p)=>{if(taskId.current===id){setStep(s);if(p!==undefined)setProgress(last=>Math.max(last,.34+p*.44));}});
    abort.signal.throwIfAborted();
    if(taskId.current===id){setStep('逐字定位与采样纸张底色');setProgress(.78);}
    const result=await analyzeImageLines(processed,lines,abort.signal,s=>{
@@ -126,25 +127,31 @@ function App(){
     setStep(s);
     const m=/(\d+)\s*\/\s*(\d+)/.exec(s);
     if(m)setProgress(Math.min(.96,.78+(Number(m[1])/Math.max(1,Number(m[2])))*.18));
-   });
+   },sequential);
    if(taskId.current===id)setProgress(.98);
    const now=Date.now();
    const r:Reading={
     id:crypto.randomUUID(),name:original.name,createdAt:now,updatedAt:now,
     image:processed.blob,width:processed.width,height:processed.height,
     originalImage:original.blob,originalWidth:original.width,originalHeight:original.height,
-    preprocess:options,
+    preprocess:{...options,enhance:enhanced},appliedTurns:turns,
+    reducedMemory:sequential||result.projection||underPressure(),
     lines:result.lines,annotations:result.annotations,
     style:{...DEFAULT_STYLE},view:{x:0,y:0,scale:0},showAnnotations:true,
     alignmentVersion:ALIGNMENT_VERSION
    };
    abort.signal.throwIfAborted();if(taskId.current!==id)return;
    setPrepared(undefined);setReading(r);setSaved(false);setScreen('reader');void refreshModelStatus();
-   if(!lines.length)notify('未找到清晰文字，可调整矫正/增强选项后重新识别。');
+   if(!lines.length)notify('未找到清晰文字。可在「调整」中旋转书页后重新识别。');
+   else if(result.projection)notify('已保留识别结果，部分简体位置按字间留白估算。');
+   else if(sequential)notify('已用省内存模式完成识别');
    else if(!result.annotations.length)notify('已识别原文，未发现需要转换的繁体字。');
   }catch(e){
    if((e as Error).name!=='AbortError'&&taskId.current===id){
-    setError((e as Error).message||'识别失败，请重试。');
+    if(isMemoryError(e))noteMemoryPressure();
+    setError(isMemoryError(e)?memoryAdvice:/no available backend|initializeWebAssembly/i.test(String(e))
+     ?'本地识别引擎启动失败。请重新打开页面后再试，离线模型会保留。'
+     :(e as Error).message||'识别失败，请重试。');
     setStep('暂时没能读懂这张照片');
    }
   }
@@ -152,13 +159,25 @@ function App(){
 
  const importFile=async(file?:File)=>{
   if(!file)return;
-  scrollBeforeReading.current=window.scrollY;
-  const id=++taskId.current;setCamera(false);setImporting(true);setFromLibrary(screen==='history');setReading(undefined);setError('');
+  // Keep the current page available until its successor has actually opened.
+  const nextPage=screen==='reader';
+  if(!nextPage){
+   scrollBeforeReading.current=window.scrollY;
+   setFromLibrary(screen==='history');
+   setReading(undefined);
+  }
+  controller.current?.abort();
+  const id=++taskId.current;
+  setCamera(false);setImporting(true);setToast('');setError('');
   try{
    const img=await prepareImage(file);
    if(taskId.current!==id)return;
    void runPipeline(img,{correct:true,enhance:true});
-  }catch(e){if(taskId.current===id)setError((e as Error).message);}
+  }catch(e){
+   if(taskId.current!==id)return;
+   const message=(e as Error).message;
+   if(nextPage)notify(message);else setError(message);
+  }
   finally{setImporting(false);if(upload.current)upload.current.value='';if(capture.current)capture.current.value='';}
  };
 
@@ -197,8 +216,13 @@ function App(){
   }catch{}
  };
 
- const openReading=(r:Reading)=>{
-  taskId.current++;controller.current?.abort();
+ const openReading=async(entry:ShelfEntry)=>{
+  const id=++taskId.current;
+  controller.current?.abort();
+  let r:Reading;
+  try{r=await loadReading(entry.id);}
+  catch{if(id===taskId.current)notify('无法打开这页书，请刷新后再试。');return;}
+  if(taskId.current!==id)return;
   scrollBeforeReading.current=window.scrollY;
   setFromLibrary(screen==='history');setReading(r);setToast('');setSaved(true);setScreen('reader');
   if((r.alignmentVersion??0)<ALIGNMENT_VERSION)void optimize(r);
@@ -214,6 +238,13 @@ function App(){
  };
  const library=screen==='history';
  const browsing=screen==='home'||library;
+ const takePhoto=()=>{
+  if(importing||saving||camera)return;
+  setToast('');
+  // iOS requires the native capture input to open inside the tap handler.
+  if(isMobileDevice())capture.current?.click();
+  else setCamera(true);
+ };
  const importPhoto=()=>upload.current?.click();
  const openModels=()=>setModels(true);
  const modelLabel=checkingModels?'检查模型…':modelReady?'离线模型已就绪':'准备离线模型';
@@ -259,7 +290,7 @@ function App(){
      </div>
      <div className="hero-actions">
       {checkingModels?<button disabled className="primary"><LoaderCircle className="spin" size={20}/>正在检查离线模型</button>:modelReady?<>
-       <button className="primary" disabled={importing} onClick={()=>{if(isMobileDevice())capture.current?.click();else setCamera(true);}}><CameraIcon size={22}/>拍照识别</button>
+       <button className="primary" disabled={importing||saving} onClick={takePhoto}><CameraIcon size={22}/>拍照识别</button>
        <button className="secondary" disabled={importing} onClick={importPhoto}><ImagePlus size={21}/>{importing?'正在读取…':'从相册导入'}</button>
       </>:onboarding?<dialog className="welcome" open aria-label="首次使用模型安装引导">
        <h2>准备离线阅读</h2>
@@ -285,6 +316,7 @@ function App(){
   {screen==='processing'&&prepared&&<Processing image={prepared.blob} progress={progress} step={step} error={error}
     returnToReader={!!reading} cancel={cancel} retry={()=>runPipeline(prepared,pendingOptions)}/>}
   {screen==='reader'&&reading&&<Reader reading={reading} saved={saved} saving={saving} fromLibrary={fromLibrary}
+    importing={importing} onTakeNext={takePhoto}
     onToggleShow={()=>{setSaved(false);setReading(r=>r&&({...r,showAnnotations:!r.showAnnotations}));}}
     onViewChange={view=>{
      if(reading.view.scale&&(view.x!==reading.view.x||view.y!==reading.view.y||view.scale!==reading.view.scale))setSaved(false);

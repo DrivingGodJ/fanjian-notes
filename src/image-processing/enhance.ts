@@ -1,5 +1,6 @@
 import type { PreparedImage } from '../types';
-import { canvasBlob, loadImage } from './images';
+import {photoBudget} from '../ocr/memory';
+import {canvasBlob, releaseCanvas, resizedCanvas} from './images';
 
 /**
  * Normalize uneven shadows, enhance faint ink contrast, and apply luminance-only 3x3 unsharp mask sharpening.
@@ -11,23 +12,22 @@ export function enhanceDocumentRgba(
 ): Uint8ClampedArray<ArrayBuffer> {
   const count = width * height;
   if (rgba.length !== count * 4) throw new Error('图像像素尺寸不匹配');
-  const lum = new Float32Array(count);
-  const integral = new Float64Array((width + 1) * (height + 1));
+  // At most six million 8-bit samples, so even the largest sum fits in uint32.
+  const integral = new Uint32Array((width + 1) * (height + 1));
 
   for (let y = 0; y < height; y++) {
     let rowSum = 0;
     for (let x = 0; x < width; x++) {
       const idx = y * width + x, p = idx * 4;
       const l = rgba[p] * 0.299 + rgba[p + 1] * 0.587 + rgba[p + 2] * 0.114;
-      lum[idx] = l;
-      rowSum += l;
+      rowSum += Math.round(l);
       integral[(y + 1) * (width + 1) + x + 1] = integral[y * (width + 1) + x + 1] + rowSum;
     }
   }
 
   const r = Math.max(18, Math.round(Math.min(width, height) / 14));
   const mid = new Uint8ClampedArray(count * 4);
-  const midLum = new Float32Array(count);
+  const midLum = new Uint8Array(count);
 
   for (let y = 0; y < height; y++) {
     const y0 = Math.max(0, y - r), y1 = Math.min(height, y + r + 1);
@@ -40,12 +40,13 @@ export function enhanceDocumentRgba(
         - integral[y1 * (width + 1) + x0]
         + integral[y0 * (width + 1) + x0]
       ) / area;
-      const bg = Math.max(localMean * 1.08, 60);
-      const rawGain = Math.min(1.85, Math.max(0.85, 240 / Math.max(bg, 65)));
-      let gain = 0.72 * rawGain + 0.28;
-      const idx = y * width + x, l = lum[idx];
-      if (l < bg - 15) gain *= 0.88;
-      const p = idx * 4;
+      const idx = y * width + x, p = idx * 4;
+      const l = rgba[p] * .299 + rgba[p+1] * .587 + rgba[p+2] * .114;
+      // Ink must be darker than the actual local mean. A hard threshold
+      // against an inflated mean used to leave grey islands on clean paper.
+      const rawGain=Math.min(1.85,Math.max(1,222/Math.max(localMean,65)));
+      const ink=Math.max(0,Math.min(1,(localMean-l-10)/32));
+      const gain=(.72*rawGain+.28)*(1-.12*ink);
       const nr = Math.min(255, Math.max(0, Math.round(rgba[p] * gain)));
       const ng = Math.min(255, Math.max(0, Math.round(rgba[p + 1] * gain)));
       const nb = Math.min(255, Math.max(0, Math.round(rgba[p + 2] * gain)));
@@ -54,7 +55,7 @@ export function enhanceDocumentRgba(
     }
   }
 
-  const out = new Uint8ClampedArray(mid);
+  const out = mid;
   for (let y = 1; y < height - 1; y++) {
     for (let x = 1; x < width - 1; x++) {
       const idx = y * width + x;
@@ -77,17 +78,14 @@ export function enhanceDocumentRgba(
 }
 
 export async function enhanceDocumentImage(image: PreparedImage): Promise<PreparedImage> {
-  const source = await loadImage(image.blob);
-  const canvas = document.createElement('canvas');
-  canvas.width = image.width;
-  canvas.height = image.height;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) throw new Error('此浏览器无法创建图像画布。');
-  ctx.drawImage(source, 0, 0, image.width, image.height);
-  const pixels = ctx.getImageData(0, 0, image.width, image.height);
-  const enhanced = enhanceDocumentRgba(pixels.data, image.width, image.height);
-  ctx.putImageData(new ImageData(enhanced, image.width, image.height), 0, 0);
-  const blob = await canvasBlob(canvas);
-  canvas.width = 1;
-  return { ...image, blob };
+  const {side,pixels}=photoBudget();
+  const canvas=await resizedCanvas(image.blob,side,pixels);
+  try{
+    const {width,height}=canvas;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    if(!ctx)throw new Error('此浏览器无法创建图像画布。');
+    const rgba=ctx.getImageData(0,0,width,height).data;
+    ctx.putImageData(new ImageData(enhanceDocumentRgba(rgba,width,height),width,height),0,0);
+    return {...image,width,height,blob:await canvasBlob(canvas)};
+  }finally{releaseCanvas(canvas);}
 }

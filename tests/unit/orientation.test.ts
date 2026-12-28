@@ -57,6 +57,21 @@ describe('4-way OCR text orientation detection', () => {
     }
   });
 
+  it('isolates complete glyphs where curved lines leave no full-length whitespace bands',()=>{
+    const w=600,h=800,gray=new Uint8Array(w*h).fill(238);
+    for(let col=0;col<15;col++)for(let row=0;row<25;row++){
+      const cx=99+28*col+Math.round(22*Math.sin(.35*row));
+      const cy=136+21*row+Math.round(12*Math.sin(.5*col));
+      for(let i=-6;i<=6;i++)for(let j=-6;j<=6;j++){
+        if(Math.max(Math.abs(i),Math.abs(j))>=5||Math.min(Math.abs(i),Math.abs(j))<=1)
+          gray[(cy+i)*w+cx+j]=25;
+      }
+    }
+    const sample=extractOrientationTiles(gray,w,h,w,h);
+    expect(sample).toHaveLength(16);
+    expect(sample.every(t=>t.size>12&&t.size<19)).toBe(true);
+  });
+
   it('falls back to central grid scan when ink is heavily skewed without clean 1D bands', () => {
     const w = 240, h = 240;
     const gray = new Uint8Array(w * h).fill(240);

@@ -1,7 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {Activity,ArrowDownToLine,Check,ChevronDown,ChevronUp,LoaderCircle,ShieldCheck,Trash2,WifiOff} from 'lucide-react';
 import {cacheStatus,clearModels,downloadModels,getSourceMode,runModelDiagnostics,setSourceMode,type CacheStatus,type DiagnosticReport,type SourceMode} from '../ocr/model-cache';
-import {cancelOcr} from '../ocr/adapter';
 import {getUnwarpModel,unwarpModelReady,UNWARP_ASSET_BYTES} from '../image-processing/unwarp-model';
 
 import {Sheet} from './Sheet';
@@ -59,7 +58,7 @@ export function ModelManager({onClose,autoStart=false}:{onClose:()=>void;autoSta
  const clear=async()=>{
   setConfirm(undefined);setBusy(true);
   try{
-   cancelOcr();await clearModels();setUnwarpReady(false);setStatus(undefined);
+   await clearModels();setUnwarpReady(false);setStatus(undefined);
    await refresh();
    if(confirm==='retry')await download();
   }catch{setError('清理失败，请稍后重试。');}

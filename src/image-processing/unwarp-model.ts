@@ -30,7 +30,7 @@ export async function getUnwarpModel(signal?:AbortSignal,status:(s:string)=>void
    const buf=await fetchAssetBuffer(attemptUrl,signal,loaded=>{
     onBytes?.(loaded);
     status(`下载 3D 书页矫正模型 (${(loaded/1048576).toFixed(1)}/30.2 MB)`);
-   });
+   },asset.bytes);
    signal?.throwIfAborted();
    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buf))).map(x=>x.toString(16).padStart(2,'0')).join('');
    if(buf.byteLength!==asset.bytes||hash!==asset.sha256)throw new Error('矫正模型校验失败');

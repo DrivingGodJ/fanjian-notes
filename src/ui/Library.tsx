@@ -1,8 +1,8 @@
-import {useState} from 'react';
+import {useState,useEffect,useRef} from 'react';
 import {Bookmark, ChevronRight, Trash2} from 'lucide-react';
 import {useBlobUrl} from './hooks';
 import {Sheet} from './Sheet';
-import type {Reading} from '../types';
+import {loadPreview,type ShelfEntry} from '../storage/readings';
 
 function EmptyBook(){
   return <svg className="empty-book" viewBox="0 0 108 70" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
@@ -16,16 +16,35 @@ function EmptyBook(){
 }
 
 function ReadingCard({reading:r, onOpen, onDelete}: {
-  reading:Reading; onOpen:()=>void; onDelete?:()=>void;
+  reading:ShelfEntry; onOpen:()=>void; onDelete?:()=>void;
 }){
-  const url = useBlobUrl(r.image);
-  const count = r.annotations.filter(a=>a.visible&&!a.deleted).length;
-  return <article className="reading-card">
+  const card=useRef<HTMLElement>(null);
+  const [legacy,setLegacy]=useState<Blob>();
+  useEffect(()=>{
+    if(r.thumbnail||!card.current)return;
+    // Old records have no thumbnail. Fetch only visible covers and release
+    // them again on scroll or when leaving the shelf for the camera.
+    let active=true,visible=false;
+    const show=()=>{
+      loadPreview(r.id).then(blob=>{if(active&&visible)setLegacy(blob);}).catch(()=>{});
+    };
+    if(typeof IntersectionObserver==='undefined'){
+      visible=true;show();return ()=>{active=false;};
+    }
+    const observer=new IntersectionObserver(([entry])=>{
+      visible=entry.isIntersecting;
+      if(visible)show();else setLegacy(undefined);
+    },{rootMargin:'150px'});
+    observer.observe(card.current);
+    return ()=>{active=false;observer.disconnect();};
+  },[r.id,r.thumbnail]);
+  const url=useBlobUrl(r.thumbnail??legacy);
+  return <article ref={card} className="reading-card">
     <button className="reading-thumbnail" onClick={onOpen}>
-      <img src={url} alt="" loading="lazy" decoding="async"/>
+      <img src={url||undefined} alt="" loading="lazy" decoding="async"/>
       <span className="reading-info">
         <strong>{r.name}</strong>
-        <small>{new Date(r.updatedAt).toLocaleDateString('zh-CN')}<i/> {count} 处简体</small>
+        <small>{new Date(r.updatedAt).toLocaleDateString('zh-CN')}<i/> {r.count} 处简体</small>
       </span>
       {!onDelete && <ChevronRight size={18}/>}
     </button>
@@ -34,9 +53,9 @@ function ReadingCard({reading:r, onOpen, onDelete}: {
 }
 
 export function Library({readings, onOpen, onAll, onDelete}: {
-  readings:Reading[]; onOpen:(r:Reading)=>void; onAll?:()=>void; onDelete:(id:string)=>Promise<void>;
+  readings:ShelfEntry[]; onOpen:(r:ShelfEntry)=>void; onAll?:()=>void; onDelete:(id:string)=>Promise<void>;
 }){
-  const [target,setTarget] = useState<Reading>();
+  const [target,setTarget] = useState<ShelfEntry>();
   const [deleting,setDeleting] = useState(false);
   const list = onAll ? readings.slice(0,4) : readings;
   return <section className="recent-section">

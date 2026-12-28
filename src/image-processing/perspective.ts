@@ -1,6 +1,6 @@
 import type { Point, PreparedImage } from '../types';
 import type { GrayImage } from './analysis';
-import { canvasBlob, loadImage, resizedCanvas, type PerspectiveCorrector } from './images';
+import { canvasBlob, readPixels, releaseCanvas, type PerspectiveCorrector } from './images';
 
 export type Corners = [Point, Point, Point, Point];
 
@@ -194,15 +194,7 @@ export async function rectifyPerspective(image: PreparedImage, normalizedCorners
   if (!isValidQuad(normalizedCorners, 0.005)) {
     throw new Error('四个角点区域过小或有交叉，请调整后再拉正。');
   }
-  const source = await loadImage(image.blob);
-  const srcCanvas = document.createElement('canvas');
-  srcCanvas.width = image.width;
-  srcCanvas.height = image.height;
-  const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
-  if (!srcCtx) throw new Error('此浏览器无法创建图像画布。');
-  srcCtx.drawImage(source, 0, 0, image.width, image.height);
-  const pixels = srcCtx.getImageData(0, 0, image.width, image.height);
-
+  const pixels = await readPixels(image.blob,Math.max(image.width,image.height),image.width*image.height);
   const pxCorners = normalizedCorners.map(p => ({
     x: Math.max(0, Math.min(image.width - 1, p.x * image.width)),
     y: Math.max(0, Math.min(image.height - 1, p.y * image.height))
@@ -211,29 +203,24 @@ export async function rectifyPerspective(image: PreparedImage, normalizedCorners
   const warped = warpRgbaPerspective(pixels.data, image.width, image.height, pxCorners, dstSize.width, dstSize.height);
 
   const outCanvas = document.createElement('canvas');
-  outCanvas.width = dstSize.width;
-  outCanvas.height = dstSize.height;
-  const outCtx = outCanvas.getContext('2d');
-  if (!outCtx) throw new Error('此浏览器无法创建输出画布。');
-  outCtx.putImageData(new ImageData(warped, dstSize.width, dstSize.height), 0, 0);
-  const blob = await canvasBlob(outCanvas);
-  srcCanvas.width = 1;
-  outCanvas.width = 1;
-  return { ...image, blob, width: dstSize.width, height: dstSize.height };
+  try {
+    outCanvas.width = dstSize.width;
+    outCanvas.height = dstSize.height;
+    const outCtx = outCanvas.getContext('2d');
+    if (!outCtx) throw new Error('此浏览器无法创建输出画布。');
+    outCtx.putImageData(new ImageData(warped, dstSize.width, dstSize.height), 0, 0);
+    const blob = await canvasBlob(outCanvas);
+    return { ...image, blob, width: dstSize.width, height: dstSize.height };
+  } finally { releaseCanvas(outCanvas); }
 }
 
 export async function detectImageDocumentQuad(blob: Blob): Promise<{ corners: Corners; detected: boolean }> {
-  const canvas = await resizedCanvas(blob, 360, 120000);
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return { corners: cloneCorners(DEFAULT_CORNERS), detected: false };
-  const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const gray = new Uint8Array(canvas.width * canvas.height);
+  const {data,width,height} = await readPixels(blob,360,120000);
+  const gray = new Uint8Array(width * height);
   for (let i = 0; i < gray.length; i++) {
     gray[i] = Math.round(data[i * 4] * 0.299 + data[i * 4 + 1] * 0.587 + data[i * 4 + 2] * 0.114);
   }
-  const w = canvas.width, h = canvas.height;
-  canvas.width = 1;
-  return detectDocumentQuad({ data: gray, width: w, height: h });
+  return detectDocumentQuad({ data: gray, width, height });
 }
 
 export const perspectiveCorrector: PerspectiveCorrector = {
